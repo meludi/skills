@@ -24,13 +24,14 @@ exactly the way this skill writes it.
   target project's root as the working directory, then report the results and
   skip everything else in this file. Its slug-based ticket names are a rough
   label only — re-link each one to its file with the real title, keeping the
-  issue number and the file's actual relative path alongside it (e.g.
-  `issue 03 — Real Title (.scratch/<effort>/issues/03-real-title.md)`), per
-  wayfinder's "refer by name" convention, rather than pasting the script's raw
-  output. Any "blocked by" reference gets the same treatment — `blocked by
-  issue 02`, never a bare number (the path is optional there, the number is
-  not). See the script's own docstring for exactly what it reports (two
-  distinct categories, not a full ticket list).
+  issue number, its `Type:` (`research`/`prototype`/`grilling`/`task`), and
+  the file's actual relative path alongside it, e.g.
+  `issue 03 (grilling) — claimed — Real Title (.scratch/<effort>/issues/03-real-title.md)`,
+  per wayfinder's "refer by name" convention, rather than pasting the script's
+  raw output. Any "blocked by" reference gets the same treatment — `blocked by
+  issue 02`, never a bare number (type and path are optional there, the
+  number is not). See the script's own docstring for exactly what it reports
+  (two distinct categories, not a full ticket list).
 - `/matt-pocock-skills-patch help` — read-only, no side effects. Print this list
   of modes with a one-line summary of what each does, and point to this skill's
   own `README.md` for the full detail (what gets written where, prerequisites,
