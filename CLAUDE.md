@@ -1,0 +1,22 @@
+## What this repo is
+
+A personal collection of Claude Code skills, packaged the way `mattpocock/skills` is: `skills/<bucket>/<name>/SKILL.md`, installable via `npx skills add`. Not affiliated with `mattpocock/skills`. See `README.md` for install/usage.
+
+## Bucket convention
+
+- `wip/`: fresh, not yet proven across enough projects to trust as stable. Everything starts here.
+- Promote a skill out of `wip/` once it's been applied to more than one real project without needing a fix. Where it lands then (a new bucket by theme, e.g. `wayfinder/`, or just a flat `stable/`) isn't decided yet — revisit when the first promotion actually happens rather than guessing categories now.
+
+Each bucket has its own `README.md`: a one-line entry per skill, linked to its `SKILL.md`. Keep the root `README.md`'s skill list in sync when adding, renaming, or removing one.
+
+## Writing rules
+
+- Everything in a skill's own folder (its `SKILL.md` and whatever sits alongside it) must stay **project-agnostic** — no client names, no project-specific incident details, no domain vocabulary from any one target project. It has to be usable in any project matching the skill's stated prerequisites.
+- A `SKILL.md`'s "why this exists" reasoning may reference concrete incidents for credibility, but keep them anonymized (no client/project names) unless a specific project has explicitly agreed to be named.
+- English throughout (code, docs, commit messages) — this repo has no single target project's language convention to inherit.
+- Conventional commit messages (`type(scope): description`, imperative, lowercase, no trailing period).
+- Never auto-commit — show staged files and a draft message, wait for confirmation.
+
+## Before changing a skill
+
+Check whether the change is a genuine improvement to the skill itself, or actually specific to one target project's needs — the latter belongs in that project's own `CLAUDE.md`/`docs/agents/`, not here.
