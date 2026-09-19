@@ -21,6 +21,10 @@ No per-bucket `README.md`. The root `README.md`'s `## Buckets` list is the singl
 - Conventional commit messages (`type(scope): description`, imperative, lowercase, no trailing period).
 - Never auto-commit — show staged files and a draft message, wait for confirmation.
 
+## Versioning
+
+Repo-level [SemVer](https://semver.org/), tracked in `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format) and matching annotated git tags (`v0.1.0`, ...). While below `1.0.0`, a minor bump may still include breaking changes to skill structure or conventions. Map Conventional Commit types to bumps: `feat` → minor, `fix` → patch; anything else (docs/refactor/chore) folds into the next bump rather than triggering its own. On every commit that changes a skill or repo convention: add an entry under `CHANGELOG.md`'s `[Unreleased]` section in the same commit; once ready to cut a version, rename `[Unreleased]` to `[x.y.z] - <date>` and tag `vx.y.z` on that commit.
+
 ## Before changing a skill
 
 Check whether the change is a genuine improvement to the skill itself, or actually specific to one target project's needs — the latter belongs in that project's own `CLAUDE.md`/`docs/agents/`, not here.

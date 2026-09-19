@@ -4,6 +4,9 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+- Documented the versioning convention (SemVer + `CHANGELOG.md` + annotated tags) in `CLAUDE.md`.
+
 ## [0.2.0] - 2026-09-19
 
 ### Added
