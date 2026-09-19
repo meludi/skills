@@ -1,6 +1,6 @@
 ---
 name: matt-pocock-skills-patch
-description: "Apply my personal patches on top of mattpocock/skills to a project - a local-markdown tracker doc with Parked status and a manual Task: follow-up field, a wayfinder-unresolved audit script, an optional Review/QA checklist addendum, and the code-review model policy. Use after /setup-matt-pocock-skills on a new project, or to check an existing project for missing patches."
+description: "Apply my personal patches on top of mattpocock/skills to a project - a local-markdown tracker doc with Parked status and a manual Task: follow-up field, an optional Review/QA checklist addendum, and the code-review model policy. Also handles `wayfinder-unresolved [effort]` to report open wayfinder work via a bundled audit script. Use after /setup-matt-pocock-skills on a new project, to check an existing project for missing patches, or to run the unresolved-tickets audit."
 user-invocable: true
 allowed-tools: Bash Read Edit Write Glob Grep
 ---
@@ -14,6 +14,20 @@ section below for the concrete incidents). Never edit the pinned skill
 files (`.agents/skills/*`, `.claude/skills/<name>/SKILL.md` symlinks into
 it) to apply any of this — it belongs in project-local files instead,
 exactly the way this skill writes it.
+
+## `wayfinder-unresolved [effort]` — audit mode
+
+If invoked as `/matt-pocock-skills-patch wayfinder-unresolved [effort]`, skip
+everything else in this file. Run this skill's own
+`scripts/wayfinder_unresolved.py [effort]`, with the target project's root
+as the working directory, then report the results. Its slug-based ticket
+names are a rough label only — re-link each one to its file with the real
+title, per wayfinder's "refer by name" convention, rather than pasting the
+script's raw output. See the script's own docstring for exactly what it
+reports (two distinct categories, not a full ticket list).
+
+With no argument (or any argument other than `wayfinder-unresolved`), continue below
+— that's the patch-application flow.
 
 ## Prerequisites
 
@@ -32,13 +46,13 @@ skipping or guessing.
 
 ## What this applies
 
-Read every file in this skill's own directory (alongside this `SKILL.md`)
-before writing anything, so you're copying current content, not a stale
-mental summary.
+Read every file under this skill's own `references/` and `scripts/`
+subfolders before writing anything, so you're copying current content, not
+a stale mental summary.
 
 ### 1. `docs/agents/issue-tracker.md` — full replacement, not a diff
 
-Copy this skill's `issue-tracker.md` over the project's existing
+Copy this skill's `references/issue-tracker.md` over the project's existing
 `docs/agents/issue-tracker.md`, prefixed with this maintenance note right
 after the `# Issue tracker: Local Markdown` title:
 
@@ -54,30 +68,21 @@ that isn't in the template (a customized tracker path, extra conventions
 someone added) and preserve it by merging rather than blindly clobbering.
 If the file doesn't exist yet, just write it (with the note).
 
-### 2. The audit script — reference, don't copy
+### 2. The audit script — stays here, nothing to copy
 
-This skill's `wayfinder_unresolved.py` stays here. Do **not** copy it
-into the target project. Instead, add one line to the `CLAUDE.md` snippet
-(step 3) that tells future sessions to run it by its path here, e.g.:
-
-```
-python3 ~/.claude/skills/matt-pocock-skills-patch/wayfinder_unresolved.py [effort]
-```
-
-run with the target project's root as the working directory. One copy
-serves every project; nothing to keep in sync.
+This skill's `scripts/wayfinder_unresolved.py` stays here and never gets
+copied into the target project — it's reached by asking this same skill
+for `wayfinder-unresolved [effort]` (see above), not by a path written anywhere
+else. One installed copy of this skill serves every project.
 
 ### 3. `CLAUDE.md` — insert under `## Agent skills`
 
-Read this skill's `claude-md-snippet.md` and insert its two subsections
+Read this skill's `references/claude-md-snippet.md` and insert its two subsections
 (`### Code review model policy`, `### Wayfinder unresolved-tickets
 overview`) under the project's `CLAUDE.md` `## Agent skills` heading
-(create the heading if it doesn't exist yet). The snippet file's script
-line is a placeholder path — replace `~/.claude/skills/matt-pocock-skills-patch/`
-with wherever this skill is actually installed on the current machine if
-it differs. If either subsection already exists (re-running this skill,
-or the user already has an equivalent), don't duplicate it — ask the user
-whether to replace it.
+(create the heading if it doesn't exist yet). If either subsection already
+exists (re-running this skill, or the user already has an equivalent),
+don't duplicate it — ask the user whether to replace it.
 
 The model choice in the snippet (`opus`) is a default, not a mandate —
 confirm with the user whether that's what they actually want for this
@@ -89,7 +94,7 @@ This one is **not** written automatically. Ask the user: does this
 project have (or will it have) a wayfinder map that overrides "Plan,
 don't do" — i.e. carries execution into the map itself via task tickets,
 rather than staying pure decisions? If yes, show them this skill's
-`review-qa-block.md` and ask whether they want it added to
+`references/review-qa-block.md` and ask whether they want it added to
 that map's `## Notes`. If the project's documentation language isn't
 English, translate the checklist text to match before inserting it (the
 template itself is a reference for the semantics, not a copy-paste
@@ -125,9 +130,10 @@ and matters when someone asks "why isn't this just upstream wayfinder."
   citation-matching heuristic was tried and rejected: too many false
   positives on decisions that never needed code, and false negatives on
   code that shipped without citing its ticket).
-- **`wayfinder_unresolved.py`**: makes both of the above actually
-  queryable at a glance ("what's still open, across every map, after
-  weeks away") instead of requiring a manual walk through every map file.
+- **`wayfinder_unresolved.py`** (reached via `wayfinder-unresolved [effort]`): makes
+  both of the above actually queryable at a glance ("what's still open,
+  across every map, after weeks away") instead of requiring a manual walk
+  through every map file.
 - **Review/QA checklist**: only relevant for maps using the
   execution-in-map override wayfinder already supports. Pulled from a
   real incident: a `task` ticket was marked `Status: resolved` before its

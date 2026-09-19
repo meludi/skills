@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to this repo are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows [SemVer](https://semver.org/) — while below `1.0.0`, a minor bump may still include breaking changes to skill structure or conventions.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-09-19
+
+### Added
+- `matt-pocock-skills-patch/README.md`: skill-local documentation that travels with the skill into any project it's installed into.
+- `wayfinder-unresolved [effort]` mode on `/matt-pocock-skills-patch`: runs the bundled audit script directly, without needing a hardcoded path written into the target project's `CLAUDE.md`.
+
+### Changed
+- `matt-pocock-skills-patch`'s supporting files moved into `references/` (read material) and `scripts/` (executable code) subfolders — new repo-wide skill folder convention, documented in `CLAUDE.md`.
+- Root `README.md` is now the single bucket + skill index (nested list under `## Buckets`); removed the per-bucket `README.md` in favor of each skill's own `README.md`.
+- `references/claude-md-snippet.md`'s wayfinder-unresolved section now points at the `wayfinder-unresolved` skill mode instead of a hardcoded script path.
+- Filled in the real GitHub owner (`meludi`) in the install command in root `README.md`.
+
+## [0.1.2] - 2026-09-19
+
+### Fixed
+- Removed a stale `templates/` path reference left over from the bucket restructuring in `matt-pocock-skills-patch`.
+
+## [0.1.1] - 2026-09-19
+
+### Fixed
+- Quoted the `description` field in `matt-pocock-skills-patch/SKILL.md`'s YAML frontmatter to fix a parse error.
+
+## [0.1.0] - 2026-09-19
+
+### Added
+- Initial skills repo structure (`skills/<bucket>/<name>/SKILL.md`, installable via `npx skills add`).
+- `matt-pocock-skills-patch` skill in the `wip` bucket.

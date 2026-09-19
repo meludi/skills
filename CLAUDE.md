@@ -7,7 +7,11 @@ A personal collection of Claude Code skills, packaged the way `mattpocock/skills
 - `wip/`: fresh, not yet proven across enough projects to trust as stable. Everything starts here.
 - Promote a skill out of `wip/` once it's been applied to more than one real project without needing a fix. Where it lands then (a new bucket by theme, e.g. `wayfinder/`, or just a flat `stable/`) isn't decided yet — revisit when the first promotion actually happens rather than guessing categories now.
 
-Each bucket has its own `README.md`: a one-line entry per skill, linked to its `SKILL.md`. Keep the root `README.md`'s skill list in sync when adding, renaming, or removing one.
+No per-bucket `README.md`. The root `README.md`'s `## Buckets` list is the single index — one nested entry per skill, linked to that skill's own `README.md`. Each skill also carries its own `README.md` inside its folder (installed alongside `SKILL.md`, so it travels into any project the skill is installed into). Keep the root list in sync when adding, renaming, or removing a skill.
+
+## Skill folder structure
+
+`SKILL.md` sits at the top level of the skill's folder. Supporting files go in subfolders, never flat alongside `SKILL.md`: `references/` for material meant to be read (templates, snippets, checklists), `scripts/` for executable code. Update every path reference in `SKILL.md` (and in any file that points at another) when moving files.
 
 ## Writing rules
 

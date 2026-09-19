@@ -1,7 +1,0 @@
-### Code review model policy
-
-Spawn `/code-review`'s Standards and Spec sub-agents with `model: opus` by default, regardless of the model driving the invoking (implementing) session — a reasoning-quality floor that, in the common case, also reviews with a different model than the one that wrote the code. If the user names a different model when invoking review (e.g. "review with sonnet"), use that instead — Claude family only (sonnet/opus/haiku/fable); other providers are out of scope. No cost/latency gate before spawning. This convention lives here, not in the pinned `.agents/skills/code-review/SKILL.md` — see `docs/agents/skills-overview.md`, "Overriding a pinned skill", for why.
-
-### Wayfinder unresolved-tickets overview
-
-When asked for open/unresolved wayfinder tickets (across all efforts or one), run `python3 ~/.claude/skills/matt-pocock-skills-patch/wayfinder_unresolved.py [effort]` first, from this project's root — it scans every `.scratch/*/map.md` effort's `issues/` and reports two things: tickets whose own `Status:` isn't `resolved` yet (frontier/claimed/blocked/parked), and resolved `grilling`/`prototype` tickets with no `Task:` field set (see `docs/agents/issue-tracker.md`, "Wayfinding operations" — that field is set manually, never inferred). The script lives only in that skill's repo, not in this project. Its slug-based names are a rough label only; when presenting results, re-link each ticket to its file with the real title per wayfinder's "refer by name" convention rather than pasting the script's raw output.

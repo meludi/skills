@@ -12,8 +12,10 @@ ticket only means "the decision was made" - not "it was implemented":
      - never inferred automatically. Its absence is the real signal: this
      decision hasn't been reviewed for follow-up yet.
 
-Usage: run from the target project's root directory:
-    python3 ~/.claude/skills/matt-pocock-skills-patch/wayfinder_unresolved.py [effort ...]
+Usage: normally reached via `/matt-pocock-skills-patch wayfinder-unresolved [effort]`
+(see that skill's SKILL.md), which runs this script for you. To run it
+directly instead, from the target project's root directory:
+    python3 <path-to-this-skill>/scripts/wayfinder_unresolved.py [effort ...]
 Without arguments, scans every effort under .scratch/ that has a map.md.
 
 This script lives only in this skill's repo - it is NOT copied into target
