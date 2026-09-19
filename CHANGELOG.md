@@ -19,6 +19,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ### Fixed
 - `wayfinder-unresolved` presentation instructions (in `SKILL.md` and `references/claude-md-snippet.md`) now require keeping the issue number alongside the re-linked title, and the same for "blocked by" references — real-world use showed both silently dropping to bare numbers/names, making tickets hard to actually open.
+- Same instructions now also require the ticket's actual relative file path, not just number + title — "re-link ... to its file" was implying it without ever saying to print the path, so real-world output had no way to actually open the file.
 
 ## [0.2.0] - 2026-09-19
 
