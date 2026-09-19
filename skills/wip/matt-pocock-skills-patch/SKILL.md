@@ -1,6 +1,6 @@
 ---
 name: matt-pocock-skills-patch
-description: "Apply my personal patches on top of mattpocock/skills to a project - a local-markdown tracker doc with Parked status and a manual Task: follow-up field, an optional Review/QA checklist addendum, and the code-review model policy. Also handles `wayfinder-unresolved [effort]` to report open wayfinder work via a bundled audit script. Use after /setup-matt-pocock-skills on a new project, to check an existing project for missing patches, or to run the unresolved-tickets audit."
+description: "Apply my personal patches on top of mattpocock/skills to a project - a local-markdown tracker doc with Parked status and a manual Task: follow-up field, an optional Review/QA checklist addendum, and the code-review model policy. Two modes: `apply` (default, also runs with no argument) and `wayfinder-unresolved [effort]` to report open wayfinder work via a bundled audit script. Use after /setup-matt-pocock-skills on a new project, to check an existing project for missing patches, or to run the unresolved-tickets audit."
 user-invocable: true
 allowed-tools: Bash Read Edit Write Glob Grep
 ---
@@ -15,19 +15,18 @@ files (`.agents/skills/*`, `.claude/skills/<name>/SKILL.md` symlinks into
 it) to apply any of this — it belongs in project-local files instead,
 exactly the way this skill writes it.
 
-## `wayfinder-unresolved [effort]` — audit mode
+## Modes
 
-If invoked as `/matt-pocock-skills-patch wayfinder-unresolved [effort]`, skip
-everything else in this file. Run this skill's own
-`scripts/wayfinder_unresolved.py [effort]`, with the target project's root
-as the working directory, then report the results. Its slug-based ticket
-names are a rough label only — re-link each one to its file with the real
-title, per wayfinder's "refer by name" convention, rather than pasting the
-script's raw output. See the script's own docstring for exactly what it
-reports (two distinct categories, not a full ticket list).
-
-With no argument (or any argument other than `wayfinder-unresolved`), continue below
-— that's the patch-application flow.
+- `/matt-pocock-skills-patch` or `/matt-pocock-skills-patch apply` — apply/check
+  the patches. Continue below.
+- `/matt-pocock-skills-patch wayfinder-unresolved [effort]` — audit mode, read-only:
+  run this skill's own `scripts/wayfinder_unresolved.py [effort]`, with the
+  target project's root as the working directory, then report the results and
+  skip everything else in this file. Its slug-based ticket names are a rough
+  label only — re-link each one to its file with the real title, per
+  wayfinder's "refer by name" convention, rather than pasting the script's raw
+  output. See the script's own docstring for exactly what it reports (two
+  distinct categories, not a full ticket list).
 
 ## Prerequisites
 

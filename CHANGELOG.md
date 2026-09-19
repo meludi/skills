@@ -4,8 +4,15 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- "Update an installed skill" section in root `README.md` documenting `npx skills update <name>`.
+- Explicit `apply` mode on `/matt-pocock-skills-patch`, as a named alias for the no-argument default — makes both modes (`apply`, `wayfinder-unresolved`) equally discoverable without renaming the skill itself.
+- "Why this exists" section in `matt-pocock-skills-patch/README.md` summarizing the core problem the patch layer solves.
+- One-sentence "why" clause on the `matt-pocock-skills-patch` entry in root `README.md`'s bucket list, explaining why the patch exists (not just what it does).
+
 ### Changed
 - Documented the versioning convention (SemVer + `CHANGELOG.md` + annotated tags) in `CLAUDE.md`.
+- Clarified in root `README.md` and `matt-pocock-skills-patch/README.md` that `npx skills update` only refreshes the skill definition itself — skills that write copies into the target project (like `matt-pocock-skills-patch`) need re-invoking afterward to actually re-apply the refreshed content.
 
 ## [0.2.0] - 2026-09-19
 
