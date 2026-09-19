@@ -1,6 +1,6 @@
 ---
 name: matt-pocock-skills-patch
-description: Apply my personal patches on top of mattpocock/skills to a project - a local-markdown tracker doc with Parked status and a manual Task: follow-up field, a wayfinder-unresolved audit script, an optional Review/QA checklist addendum, and the code-review model policy. Use after `/setup-matt-pocock-skills` on a new project, or to check an existing project for missing patches.
+description: "Apply my personal patches on top of mattpocock/skills to a project - a local-markdown tracker doc with Parked status and a manual Task: follow-up field, a wayfinder-unresolved audit script, an optional Review/QA checklist addendum, and the code-review model policy. Use after /setup-matt-pocock-skills on a new project, or to check an existing project for missing patches."
 user-invocable: true
 allowed-tools: Bash Read Edit Write Glob Grep
 ---
