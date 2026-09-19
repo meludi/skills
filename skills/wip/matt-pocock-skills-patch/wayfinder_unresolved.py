@@ -13,7 +13,7 @@ ticket only means "the decision was made" - not "it was implemented":
      decision hasn't been reviewed for follow-up yet.
 
 Usage: run from the target project's root directory:
-    python3 ~/.claude/skills/matt-pocock-skills-patch/templates/wayfinder_unresolved.py [effort ...]
+    python3 ~/.claude/skills/matt-pocock-skills-patch/wayfinder_unresolved.py [effort ...]
 Without arguments, scans every effort under .scratch/ that has a map.md.
 
 This script lives only in this skill's repo - it is NOT copied into target

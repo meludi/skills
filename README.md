@@ -1,6 +1,6 @@
 # skills
 
-Personal Claude Code skills, packaged like [mattpocock/skills](https://github.com/mattpocock/skills) (`skills/<bucket>/<name>/SKILL.md`, installable via [`skills`](https://www.npmjs.com/package/skills)). Not affiliated with, and not a fork of, `mattpocock/skills`.
+Personal Claude Code skills (`skills/<bucket>/<name>/SKILL.md`, installable via [`skills`](https://www.npmjs.com/package/skills)). Not affiliated with, and not a fork of, `mattpocock/skills`.
 
 ## Buckets
 
