@@ -1,13 +1,13 @@
 ---
 name: matt-pocock-skills-patch
-description: "Apply my personal patches on top of mattpocock/skills to a project - a local-markdown tracker doc with Parked status and a manual Task: follow-up field, an optional Review/QA checklist addendum, and the code-review model policy. Two modes: `apply` (default, also runs with no argument) and `wayfinder-unresolved [effort]` to report open wayfinder work via a bundled audit script. Use after /setup-matt-pocock-skills on a new project, to check an existing project for missing patches, or to run the unresolved-tickets audit."
+description: "Apply a patch layer on top of mattpocock/skills to a project - a local-markdown tracker doc with Parked status and a manual Task: follow-up field, an optional Review/QA checklist addendum, and the code-review model policy. Three modes: `apply` (default, also runs with no argument), `wayfinder-unresolved [effort]` to report open wayfinder work via a bundled audit script, and `help` to list modes. Use after /setup-matt-pocock-skills on a new project, to check an existing project for missing patches, or to run the unresolved-tickets audit."
 user-invocable: true
 allowed-tools: Bash Read Edit Write Glob Grep
 ---
 
 # Matt Pocock Skills Patch
 
-This is **not** part of `mattpocock/skills`. It's a personal, portable layer
+This is **not** part of `mattpocock/skills`. It's a portable layer
 of fixes/extensions on top of it, born from real gaps found while running
 wayfinder on a real, long-running project (see the "Why each patch exists"
 section below for the concrete incidents). Never edit the pinned skill
@@ -23,10 +23,16 @@ exactly the way this skill writes it.
   run this skill's own `scripts/wayfinder_unresolved.py [effort]`, with the
   target project's root as the working directory, then report the results and
   skip everything else in this file. Its slug-based ticket names are a rough
-  label only — re-link each one to its file with the real title, per
-  wayfinder's "refer by name" convention, rather than pasting the script's raw
-  output. See the script's own docstring for exactly what it reports (two
-  distinct categories, not a full ticket list).
+  label only — re-link each one to its file with the real title, keeping the
+  issue number alongside it (e.g. `issue 03 — Real Title`), per wayfinder's
+  "refer by name" convention, rather than pasting the script's raw output. Any
+  "blocked by" reference gets the same treatment — `blocked by issue 02`, never
+  a bare number. See the script's own docstring for exactly what it reports
+  (two distinct categories, not a full ticket list).
+- `/matt-pocock-skills-patch help` — read-only, no side effects. Print this list
+  of modes with a one-line summary of what each does, and point to this skill's
+  own `README.md` for the full detail (what gets written where, prerequisites,
+  the `Task:` field semantics). Skip everything else in this file.
 
 ## Prerequisites
 

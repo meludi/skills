@@ -19,7 +19,7 @@ No per-bucket `README.md`. The root `README.md`'s `## Buckets` list is the singl
 - A `SKILL.md`'s "why this exists" reasoning may reference concrete incidents for credibility, but keep them anonymized (no client/project names) unless a specific project has explicitly agreed to be named.
 - English throughout (code, docs, commit messages) — this repo has no single target project's language convention to inherit.
 - Conventional commit messages (`type(scope): description`, imperative, lowercase, no trailing period).
-- Never auto-commit — show staged files and a draft message, wait for confirmation.
+- Never auto-commit, and never stage/unstage on your own initiative — show the diff and a draft message, wait for confirmation, only then stage and commit together (see global `CLAUDE.md`, "Git & Commits").
 
 ## Versioning
 

@@ -5,7 +5,7 @@ Personal Claude Code skills (`skills/<bucket>/<name>/SKILL.md`, installable via 
 ## Buckets
 
 - **wip**: fresh, not yet proven across enough projects to trust as stable.
-  - **[matt-pocock-skills-patch](./skills/wip/matt-pocock-skills-patch/README.md)**: personal patches on top of `mattpocock/skills`'s wayfinder flow (Parked status, Task: follow-up field, unresolved-tickets audit, Review/QA checklist, code-review model policy) — closes the gap where vanilla wayfinder marks a ticket "resolved" the moment it's *decided*, with no way to tell whether it was ever actually *built*.
+  - **[matt-pocock-skills-patch](./skills/wip/matt-pocock-skills-patch/README.md)**: a patch layer on top of `mattpocock/skills`'s wayfinder flow (Parked status, Task: follow-up field, unresolved-tickets audit, Review/QA checklist, code-review model policy) — closes the gap where vanilla wayfinder marks a ticket "resolved" the moment it's *decided*, with no way to tell whether it was ever actually *built*.
 
 ## Install into a project
 
