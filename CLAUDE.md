@@ -23,7 +23,10 @@ No per-bucket `README.md`. The root `README.md`'s `## Buckets` list is the singl
 
 ## Versioning
 
-Repo-level [SemVer](https://semver.org/), tracked in `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format) and matching annotated git tags (`v0.1.0`, ...). While below `1.0.0`, a minor bump may still include breaking changes to skill structure or conventions. Map Conventional Commit types to bumps: `feat` → minor, `fix` → patch; anything else (docs/refactor/chore) folds into the next bump rather than triggering its own. On every commit that changes a skill or repo convention: add an entry under `CHANGELOG.md`'s `[Unreleased]` section in the same commit; once ready to cut a version, rename `[Unreleased]` to `[x.y.z] - <date>` and tag `vx.y.z` on that commit.
+Repo-level [SemVer](https://semver.org/), tracked in `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format) and matching annotated git tags (`v0.1.0`, ...). While below `1.0.0`, a minor bump may still include breaking changes to skill structure or conventions.
+
+- **Every commit** that changes a skill or repo convention gets a bullet under `CHANGELOG.md`'s `[Unreleased]` section, in the same commit. Cheap, always happens, no need to ask.
+- **Not every commit gets a tag or a version number.** `[Unreleased]` can accumulate several commits. Only cut a release — rename `[Unreleased]` to `[x.y.z] - <date>` and create the `vx.y.z` tag — when asked to, never on your own initiative. When proposing a version number, Conventional Commit types since the last release are a guide, not an autopilot: `feat` present → minor, `fix`-only → patch.
 
 ## Before changing a skill
 
