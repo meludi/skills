@@ -19,13 +19,15 @@ ticket only means "the decision was made" - not "it was implemented":
      ready-for-human/wontfix - see the project's own
      docs/agents/triage-labels.md for the actual label strings). This script
      never relabels them FRONTIER/CLAIMED/BLOCKED/PARKED - it shows the raw
-     triage status verbatim, and lists every task ticket found every run:
-     none of the 5 roles mean "done", so there's no status string this
-     script can treat as a stop condition. Completion in that system is
-     tracked by ticket closure/archival (the file disappearing from
-     issues/), not by a status value - if a project's to-tickets workflow
-     doesn't remove/archive finished ticket files, this list will stay
-     noisy; that's a known limitation, not a bug.
+     triage status verbatim. None of the 5 roles mean "done", so once a task
+     ticket is actually verified done, this patch's own accepted extension
+     is to overwrite that line with `resolved` in place (see
+     docs/agents/issue-tracker.md, "Status vocabulary - task tickets", for
+     why moving/archiving the file instead was tried and rejected - it
+     breaks path references project-wide with no reliable way to find them
+     all). This script treats that raw "resolved" string as the stop
+     condition for the `--no-resolved` flag below, same as it would for any
+     other case-insensitive match on the literal word.
 
 Usage: normally reached via `/matt-pocock-skills-patch audit [effort]`
 (see that skill's SKILL.md), which runs this script for you. To run it
@@ -64,9 +66,11 @@ NEEDS_TASK_FIELD_TYPES = {"grilling", "prototype"}
 
 # `Type: task` tickets are created by mattpocock's `to-tickets` skill, not
 # wayfinder itself - they use a completely different status vocabulary
-# (the project's own triage roles from docs/agents/triage-labels.md), never
-# this patch's claimed/resolved/parked. Keep them out of every
-# wayfinder-only code path below.
+# (the project's own triage roles from docs/agents/triage-labels.md), plus
+# this patch's own accepted "resolved" extension for closing one (see
+# docs/agents/issue-tracker.md). Never claimed/parked, though - those
+# wayfinder-only states have no task-ticket equivalent. Keep task tickets
+# out of every wayfinder-only code path below.
 TASK_TYPE = "task"
 
 
