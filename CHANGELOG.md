@@ -17,6 +17,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 - Clarified in root `README.md` and `matt-pocock-skills-patch/README.md` that `npx skills update` only refreshes the skill definition itself — skills that write copies into the target project (like `matt-pocock-skills-patch`) need re-invoking afterward to actually re-apply the refreshed content.
 - Removed first-person ("my personal patches") phrasing from `SKILL.md` and root `README.md` — this content ships into other people's projects, not just the author's own.
 - Sharpened the "never auto-commit" rule in `CLAUDE.md`: staging (`git add`) and unstaging are never done on their own initiative either, only together with an explicitly confirmed commit.
+- Renamed the `wayfinder-unresolved` mode to `audit` (`/matt-pocock-skills-patch audit [effort]`), and its bundled script `scripts/wayfinder_unresolved.py` to `scripts/audit.py`, for a shorter command name.
 
 ### Fixed
 - `wayfinder-unresolved` presentation instructions now explicitly forbid grouping/summarizing tickets into prose (e.g. "60+ resolved, not listed individually") — real-world use on a project with 80+ task tickets showed the agent collapsing most of them into a summary sentence and dropping their paths, once the list got long, despite the per-ticket format already being specified.

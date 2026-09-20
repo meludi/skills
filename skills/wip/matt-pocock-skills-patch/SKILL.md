@@ -1,6 +1,6 @@
 ---
 name: matt-pocock-skills-patch
-description: "Apply a patch layer on top of mattpocock/skills to a project - a local-markdown tracker doc with Parked status and a manual Task: follow-up field, an optional Review/QA checklist addendum, and the code-review model policy. Three modes: `apply` (default, also runs with no argument), `wayfinder-unresolved [effort]` to report open wayfinder work via a bundled audit script, and `help` to list modes. Use after /setup-matt-pocock-skills on a new project, to check an existing project for missing patches, or to run the unresolved-tickets audit."
+description: "Apply a patch layer on top of mattpocock/skills to a project - a local-markdown tracker doc with Parked status and a manual Task: follow-up field, an optional Review/QA checklist addendum, and the code-review model policy. Three modes: `apply` (default, also runs with no argument), `audit [effort]` to report open wayfinder work via a bundled script, and `help` to list modes. Use after /setup-matt-pocock-skills on a new project, to check an existing project for missing patches, or to run the unresolved-tickets audit."
 user-invocable: true
 allowed-tools: Bash Read Edit Write Glob Grep
 ---
@@ -19,8 +19,8 @@ exactly the way this skill writes it.
 
 - `/matt-pocock-skills-patch` or `/matt-pocock-skills-patch apply` — apply/check
   the patches. Continue below.
-- `/matt-pocock-skills-patch wayfinder-unresolved [effort]` — audit mode, read-only:
-  run this skill's own `scripts/wayfinder_unresolved.py [effort]`, with the
+- `/matt-pocock-skills-patch audit [effort]` — audit mode, read-only:
+  run this skill's own `scripts/audit.py [effort]`, with the
   target project's root as the working directory, then report the results and
   skip everything else in this file. Its slug-based ticket names are a rough
   label only — re-link each one to its file with the real title, keeping the
@@ -92,9 +92,9 @@ If the file doesn't exist yet, just write it (with the note).
 
 ### 2. The audit script — stays here, nothing to copy
 
-This skill's `scripts/wayfinder_unresolved.py` stays here and never gets
+This skill's `scripts/audit.py` stays here and never gets
 copied into the target project — it's reached by asking this same skill
-for `wayfinder-unresolved [effort]` (see above), not by a path written anywhere
+for `audit [effort]` (see above), not by a path written anywhere
 else. One installed copy of this skill serves every project.
 
 ### 3. `CLAUDE.md` — insert under `## Agent skills`
@@ -152,7 +152,7 @@ and matters when someone asks "why isn't this just upstream wayfinder."
   citation-matching heuristic was tried and rejected: too many false
   positives on decisions that never needed code, and false negatives on
   code that shipped without citing its ticket).
-- **`wayfinder_unresolved.py`** (reached via `wayfinder-unresolved [effort]`): makes
+- **`audit.py`** (reached via `audit [effort]`): makes
   both of the above actually queryable at a glance ("what's still open,
   across every map, after weeks away") instead of requiring a manual walk
   through every map file.

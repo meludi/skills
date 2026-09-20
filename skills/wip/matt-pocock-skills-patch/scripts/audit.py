@@ -27,10 +27,10 @@ ticket only means "the decision was made" - not "it was implemented":
      doesn't remove/archive finished ticket files, this list will stay
      noisy; that's a known limitation, not a bug.
 
-Usage: normally reached via `/matt-pocock-skills-patch wayfinder-unresolved [effort]`
+Usage: normally reached via `/matt-pocock-skills-patch audit [effort]`
 (see that skill's SKILL.md), which runs this script for you. To run it
 directly instead, from the target project's root directory:
-    python3 <path-to-this-skill>/scripts/wayfinder_unresolved.py [effort ...]
+    python3 <path-to-this-skill>/scripts/audit.py [effort ...]
 Without arguments, scans every effort under .scratch/ that has a map.md.
 
 This script lives only in this skill's repo - it is NOT copied into target
