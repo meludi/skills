@@ -1,16 +1,31 @@
 #!/usr/bin/env python3
 """List unresolved wayfinder work across .scratch/*/map.md efforts.
 
-Reports two distinct things, since "Status: resolved" on a grilling/prototype
+Reports three distinct things, since "Status: resolved" on a grilling/prototype
 ticket only means "the decision was made" - not "it was implemented":
 
-  1. Tickets whose own Status isn't yet "resolved" (frontier/claimed/blocked/
-     parked), same as before.
+  1. Tickets of Type: research/prototype/grilling whose own Status isn't yet
+     "resolved" (frontier/claimed/blocked/parked), same as before.
   2. Resolved grilling/prototype tickets with no `Task:` field. Per
      docs/agents/issue-tracker.md, that field is set manually, only once a
      human has actually checked whether/where the decision was implemented
      - never inferred automatically. Its absence is the real signal: this
      decision hasn't been reviewed for follow-up yet.
+  3. Type: task tickets. These are NOT wayfinder decisions - they're created
+     by mattpocock's own `to-tickets` skill, which writes to the same
+     `.scratch/<effort>/issues/NN-<slug>.md` path convention but with an
+     unrelated status vocabulary: a bold `**Status:**` field carrying one of
+     5 canonical triage roles (needs-triage/needs-info/ready-for-agent/
+     ready-for-human/wontfix - see the project's own
+     docs/agents/triage-labels.md for the actual label strings). This script
+     never relabels them FRONTIER/CLAIMED/BLOCKED/PARKED - it shows the raw
+     triage status verbatim, and lists every task ticket found every run:
+     none of the 5 roles mean "done", so there's no status string this
+     script can treat as a stop condition. Completion in that system is
+     tracked by ticket closure/archival (the file disappearing from
+     issues/), not by a status value - if a project's to-tickets workflow
+     doesn't remove/archive finished ticket files, this list will stay
+     noisy; that's a known limitation, not a bug.
 
 Usage: normally reached via `/matt-pocock-skills-patch wayfinder-unresolved [effort]`
 (see that skill's SKILL.md), which runs this script for you. To run it
@@ -39,6 +54,29 @@ ACRONYMS = {
 
 NEEDS_TASK_FIELD_TYPES = {"grilling", "prototype"}
 
+# `Type: task` tickets are created by mattpocock's `to-tickets` skill, not
+# wayfinder itself - they use a completely different status vocabulary
+# (the project's own triage roles from docs/agents/triage-labels.md), never
+# this patch's claimed/resolved/parked. Keep them out of every
+# wayfinder-only code path below.
+TASK_TYPE = "task"
+
+
+def _extract_field(text: str, field_name: str) -> str | None:
+    """Match a `Field:` line in either wayfinder's plain form (`Field:`) or
+    to-tickets' bold markdown form (`**Field:**`), tolerating stray
+    asterisks immediately around the value too. Returns None if the field
+    is missing entirely; returns "" if the line is present but blank (both
+    are treated as "no usable value" by callers).
+    """
+    pattern = re.compile(
+        rf"^\**{re.escape(field_name)}:\**\s*(.*?)\s*$", re.MULTILINE
+    )
+    m = pattern.search(text)
+    if not m:
+        return None
+    return m.group(1).strip("* ").strip()
+
 
 def humanize(slug: str) -> str:
     words = slug.split("-")
@@ -50,8 +88,8 @@ def humanize(slug: str) -> str:
 
 def parse_ticket(path: Path) -> dict:
     text = path.read_text(encoding="utf-8")
-    status_match = re.search(r"^Status:\s*(\S*)", text, re.MULTILINE)
-    type_match = re.search(r"^Type:\s*(\S*)", text, re.MULTILINE)
+    status_raw = _extract_field(text, "Status")
+    type_raw = _extract_field(text, "Type")
     blocked_match = re.search(r"^Blocked by:\s*(.+)$", text, re.MULTILINE)
     task_match = re.search(r"^Task:\s*(.+)$", text, re.MULTILINE)
     m = re.match(r"(\d+)-(.+)\.md$", path.name)
@@ -63,28 +101,32 @@ def parse_ticket(path: Path) -> dict:
         "path": path,
         "number": number,
         "name": humanize(slug),
-        "status": (status_match.group(1) if status_match else "") or "open",
-        "type": type_match.group(1) if type_match else "?",
+        "status": status_raw or "open",
+        "status_raw": status_raw,
+        "type": type_raw or "?",
         "blocked_by": blocked_by,
         "task_field": task_match.group(1).strip() if task_match else None,
     }
 
 
 def report_effort(effort_name: str, tickets: dict[str, dict]) -> None:
-    unresolved = [t for t in tickets.values() if t["status"] != "resolved"]
+    decision_tickets = {n: t for n, t in tickets.items() if t["type"] != TASK_TYPE}
+    task_tickets = [t for t in tickets.values() if t["type"] == TASK_TYPE]
+
+    unresolved = [t for t in decision_tickets.values() if t["status"] != "resolved"]
     not_followed_up = [
         t
-        for t in tickets.values()
+        for t in decision_tickets.values()
         if t["status"] == "resolved"
         and t["type"] in NEEDS_TASK_FIELD_TYPES
         and t["task_field"] is None
     ]
-    if not unresolved and not not_followed_up:
+    if not unresolved and not not_followed_up and not task_tickets:
         return
 
     print(f"\n== {effort_name} ==")
     for t in sorted(unresolved, key=lambda t: int(t["number"])):
-        blockers = [tickets[b] for b in t["blocked_by"] if b in tickets]
+        blockers = [decision_tickets[b] for b in t["blocked_by"] if b in decision_tickets]
         open_blockers = [b for b in blockers if b["status"] != "resolved"]
 
         if t["status"] == "parked":
@@ -107,6 +149,12 @@ def report_effort(effort_name: str, tickets: dict[str, dict]) -> None:
             f"[NO-TASK ] issue {t['number']:<4} - {t['name']} ({t['type']}) "
             "- resolved decision, no Task: field set yet"
         )
+
+    if task_tickets:
+        print("-- task tickets (to-tickets triage vocabulary, not wayfinder) --")
+        for t in sorted(task_tickets, key=lambda t: int(t["number"])):
+            status_display = t["status_raw"] or "(no Status field found)"
+            print(f"[{'TRIAGE':8}] issue {t['number']:<4} - {t['name']} - {status_display}")
 
 
 def main() -> None:

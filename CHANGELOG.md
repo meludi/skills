@@ -10,6 +10,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 - "Why this exists" section in `matt-pocock-skills-patch/README.md` summarizing the core problem the patch layer solves.
 - `help` mode on `/matt-pocock-skills-patch`: lists all modes with a one-line summary and points to the skill's `README.md` for detail. Read-only, no side effects.
 - One-sentence "why" clause on the `matt-pocock-skills-patch` entry in root `README.md`'s bucket list, explaining why the patch exists (not just what it does).
+- `wayfinder-unresolved` now reports a third category: `Type: task` tickets, created by mattpocock's own `to-tickets` skill, shown under a `TRIAGE` label with their raw triage status (`needs-triage`/`needs-info`/`ready-for-agent`/`ready-for-human`/`wontfix`, per the project's `docs/agents/triage-labels.md`) instead of being forced through wayfinder's own vocabulary.
 
 ### Changed
 - Documented the versioning convention (SemVer + `CHANGELOG.md` + annotated tags) in `CLAUDE.md`.
@@ -22,6 +23,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 - Same instructions now also require the ticket's actual relative file path, not just number + title — "re-link ... to its file" was implying it without ever saying to print the path, so real-world output had no way to actually open the file.
 - Same instructions now also require the ticket's `Type:` (`research`/`prototype`/`grilling`/`task`) alongside number/title/path, e.g. `issue 03 (grilling) — claimed — Real Title (.scratch/<effort>/issues/03-real-title.md)`.
 - `references/issue-tracker.md`'s `Task: done (no ticket)` semantics now require the evidence to name the actual artifact, not just "implemented directly in this ticket" with nothing to point at. Also adds an explicit prototype-is-throwaway distinction (real shipped code vs. disposable exploration) and a same-turn reminder to check the `Task:` field right when a `prototype`/`grilling` ticket's answer gets implemented inline — found missing during real-world use, where it silently didn't get set until pointed out.
+- `wayfinder_unresolved.py` no longer mislabels `to-tickets`-created `Type: task` tickets as `FRONTIER`. Its regexes only matched wayfinder's plain `Status:`/`Type:` fields; `to-tickets` writes bold `**Status:**`/`**Type:**` fields carrying an unrelated triage vocabulary, which silently fell through to a fabricated `"open"`/`"?"` default and got labeled as if it were open wayfinder decision-work. The parser now recognizes both field formats, and `Type: task` tickets are reported separately (label `TRIAGE`) with their status shown verbatim, never relabeled with wayfinder's own vocabulary. `references/issue-tracker.md`, `SKILL.md`, `references/claude-md-snippet.md`, and this skill's `README.md` updated to match, plus a numbering-collision caveat (`to-tickets` and wayfinder share the same `.scratch/<slug>/issues/NN-*.md` path convention with no collision protection upstream).
 
 ## [0.2.0] - 2026-09-19
 

@@ -30,8 +30,18 @@ exactly the way this skill writes it.
   per wayfinder's "refer by name" convention, rather than pasting the script's
   raw output. Any "blocked by" reference gets the same treatment — `blocked by
   issue 02`, never a bare number (type and path are optional there, the
-  number is not). See the script's own docstring for exactly what it reports
-  (two distinct categories, not a full ticket list).
+  number is not). `Type: task` tickets (labeled `TRIAGE` in the script's
+  output) are **not** wayfinder decisions — never relabel them
+  FRONTIER/CLAIMED/BLOCKED/PARKED. Present their status exactly as the
+  script prints it (the project's own raw triage status string, e.g.
+  `ready-for-agent`), never inventing or guessing a label for it. If
+  `docs/agents/triage-labels.md` exists in the target project, cross-check
+  it to translate a canonical triage role name to the project's actual
+  (possibly renamed) label string when explaining a `TRIAGE` ticket to the
+  user — but always show the raw string from the ticket file itself
+  alongside that translation, never silently substitute one for the other.
+  See the script's own docstring for exactly what it reports (three
+  distinct categories, not a full ticket list).
 - `/matt-pocock-skills-patch help` — read-only, no side effects. Print this list
   of modes with a one-line summary of what each does, and point to this skill's
   own `README.md` for the full detail (what gets written where, prerequisites,
