@@ -30,8 +30,16 @@ ticket only means "the decision was made" - not "it was implemented":
 Usage: normally reached via `/matt-pocock-skills-patch audit [effort]`
 (see that skill's SKILL.md), which runs this script for you. To run it
 directly instead, from the target project's root directory:
-    python3 <path-to-this-skill>/scripts/audit.py [effort ...]
+    python3 <path-to-this-skill>/scripts/audit.py [--no-resolved] [effort ...]
 Without arguments, scans every effort under .scratch/ that has a map.md.
+
+`--no-resolved` drops `Type: task` tickets whose raw `Status:` is
+"resolved" from the TRIAGE section (case-insensitive match on the raw
+string, not a canonical triage role - see NEEDS_TASK_FIELD_TYPES/TASK_TYPE
+comments below for why this script can't otherwise tell a task ticket is
+"done"). It has no effect on the FRONTIER/CLAIMED/BLOCKED/PARKED or
+NO-TASK sections, since those already exclude/require resolved by
+definition.
 
 This script lives only in this skill's repo - it is NOT copied into target
 projects. It resolves `.scratch/` relative to the current working
@@ -109,9 +117,15 @@ def parse_ticket(path: Path) -> dict:
     }
 
 
-def report_effort(effort_name: str, tickets: dict[str, dict]) -> None:
+def report_effort(
+    effort_name: str, tickets: dict[str, dict], hide_resolved: bool = False
+) -> None:
     decision_tickets = {n: t for n, t in tickets.items() if t["type"] != TASK_TYPE}
     task_tickets = [t for t in tickets.values() if t["type"] == TASK_TYPE]
+    if hide_resolved:
+        task_tickets = [
+            t for t in task_tickets if (t["status_raw"] or "").lower() != "resolved"
+        ]
 
     unresolved = [t for t in decision_tickets.values() if t["status"] != "resolved"]
     not_followed_up = [
@@ -158,7 +172,9 @@ def report_effort(effort_name: str, tickets: dict[str, dict]) -> None:
 
 
 def main() -> None:
-    requested = sys.argv[1:]
+    args = sys.argv[1:]
+    hide_resolved = "--no-resolved" in args
+    requested = [a for a in args if a != "--no-resolved"]
     if requested:
         efforts = [SCRATCH / name for name in requested]
     else:
@@ -171,7 +187,7 @@ def main() -> None:
         tickets = {
             (t := parse_ticket(f))["number"]: t for f in sorted(issues_dir.glob("*.md"))
         }
-        report_effort(effort_dir.name, tickets)
+        report_effort(effort_dir.name, tickets, hide_resolved=hide_resolved)
 
 
 if __name__ == "__main__":

@@ -19,8 +19,8 @@ exactly the way this skill writes it.
 
 - `/matt-pocock-skills-patch` or `/matt-pocock-skills-patch apply` — apply/check
   the patches. Continue below.
-- `/matt-pocock-skills-patch audit [effort]` — audit mode, read-only:
-  run this skill's own `scripts/audit.py [effort]`, with the
+- `/matt-pocock-skills-patch audit [effort] [--no-resolved]` — audit mode, read-only:
+  run this skill's own `scripts/audit.py [effort] [--no-resolved]`, with the
   target project's root as the working directory, then report the results and
   skip everything else in this file. Its slug-based ticket names are a rough
   label only — re-link each one to its file with the real title, keeping the
@@ -44,8 +44,11 @@ exactly the way this skill writes it.
   (possibly renamed) label string when explaining a `TRIAGE` ticket to the
   user — but always show the raw string from the ticket file itself
   alongside that translation, never silently substitute one for the other.
-  See the script's own docstring for exactly what it reports (three
-  distinct categories, not a full ticket list).
+  Pass `--no-resolved` to drop `TRIAGE` tickets whose raw `Status:` is
+  "resolved" from the report - useful once those have already been
+  reviewed and are just noise on repeat runs; it has no effect on the
+  other two categories. See the script's own docstring for exactly what
+  it reports (three distinct categories, not a full ticket list).
 - `/matt-pocock-skills-patch help` — read-only, no side effects. Print this list
   of modes with a one-line summary of what each does, and point to this skill's
   own `README.md` for the full detail (what gets written where, prerequisites,
