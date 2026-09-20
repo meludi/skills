@@ -19,6 +19,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 - Sharpened the "never auto-commit" rule in `CLAUDE.md`: staging (`git add`) and unstaging are never done on their own initiative either, only together with an explicitly confirmed commit.
 
 ### Fixed
+- `wayfinder-unresolved` presentation instructions now explicitly forbid grouping/summarizing tickets into prose (e.g. "60+ resolved, not listed individually") — real-world use on a project with 80+ task tickets showed the agent collapsing most of them into a summary sentence and dropping their paths, once the list got long, despite the per-ticket format already being specified.
 - `wayfinder-unresolved` presentation instructions (in `SKILL.md` and `references/claude-md-snippet.md`) now require keeping the issue number alongside the re-linked title, and the same for "blocked by" references — real-world use showed both silently dropping to bare numbers/names, making tickets hard to actually open.
 - Same instructions now also require the ticket's actual relative file path, not just number + title — "re-link ... to its file" was implying it without ever saying to print the path, so real-world output had no way to actually open the file.
 - Same instructions now also require the ticket's `Type:` (`research`/`prototype`/`grilling`/`task`) alongside number/title/path, e.g. `issue 03 (grilling) — claimed — Real Title (.scratch/<effort>/issues/03-real-title.md)`.

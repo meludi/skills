@@ -28,7 +28,11 @@ exactly the way this skill writes it.
   the file's actual relative path alongside it, e.g.
   `issue 03 (grilling) — claimed — Real Title (.scratch/<effort>/issues/03-real-title.md)`,
   per wayfinder's "refer by name" convention, rather than pasting the script's
-  raw output. Any "blocked by" reference gets the same treatment — `blocked by
+  raw output. **One line per ticket, always** — never group, summarize, or
+  collapse several tickets into prose (e.g. "60+ resolved, not listed
+  individually"), no matter how many the script reports; a long list is the
+  correct output for a project with a lot of open/tracked work, not a signal
+  to compress it. Any "blocked by" reference gets the same treatment — `blocked by
   issue 02`, never a bare number (type and path are optional there, the
   number is not). `Type: task` tickets (labeled `TRIAGE` in the script's
   output) are **not** wayfinder decisions — never relabel them
