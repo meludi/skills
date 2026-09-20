@@ -45,14 +45,14 @@ exactly the way this skill writes it.
   user — but always show the raw string from the ticket file itself
   alongside that translation, never silently substitute one for the other.
   Pass `--no-resolved` to drop `TRIAGE` tickets whose raw `Status:` is
-  "resolved" from the report - useful only as a display filter for a
-  project that already (non-canonically) marked some `task` tickets that
-  way; going forward this patch's own convention is to close a finished
-  `task` ticket by moving its file to `.scratch/<effort>/issues/archive/`
-  instead (see `references/issue-tracker.md`, "Closing a task ticket") -
-  it has no effect on the other two categories. See the script's own
-  docstring for exactly what it reports (three distinct categories, not
-  a full ticket list).
+  "resolved" from the report once they're no longer interesting on
+  repeat runs - this patch's own convention is to mark a finished `task`
+  ticket by overwriting its `Status:` line with `resolved` in place (see
+  `references/issue-tracker.md`, "Status vocabulary - task tickets", for
+  why moving/archiving the file instead was tried and rejected). It has
+  no effect on the other two categories. See the script's own docstring
+  for exactly what it reports (three distinct categories, not a full
+  ticket list).
 - `/matt-pocock-skills-patch help` — read-only, no side effects. Print this list
   of modes with a one-line summary of what each does, and point to this skill's
   own `README.md` for the full detail (what gets written where, prerequisites,
@@ -166,18 +166,11 @@ and matters when someone asks "why isn't this just upstream wayfinder."
 - **Review/QA checklist**: only relevant for maps using the
   execution-in-map override wayfinder already supports (a `Type: task`
   ticket living inside the map's own `issues/` folder, per step 4 above).
-  Pulled from a real incident: such a ticket got wayfinder's own
-  `Status: resolved` written onto it - vocabulary that belongs to
-  `research`/`prototype`/`grilling` tickets, never to `task` tickets -
-  before its live/manual verification had actually run, because
-  "resolved" was read as "code compiles" rather than "verified done."
-  That vocabulary bleed is exactly what the hard "never write
-  `resolved`/`claimed`/`parked` on a `task` ticket" rule in
-  `references/issue-tracker.md` now forbids; the equivalent premature
-  step today would be archiving the ticket (see "Closing a task ticket"
-  there) before verification actually ran. A checklist that must be
-  fully ticked before treating a ticket as closed closes that gap either
-  way.
+  Pulled from a real incident: such a ticket got `Status: resolved`
+  written onto it before its live/manual verification had actually run,
+  because "resolved" was read as "code compiles" rather than "verified
+  done." A checklist that must be fully ticked before writing `Status:
+  resolved` on a `task` ticket closes that gap.
 - **Code review model policy**: a reasoning-quality floor for
   `/code-review` (opus for its Standards/Spec sub-agents) independent of
   whatever model is driving the implementing session - not a wayfinder
