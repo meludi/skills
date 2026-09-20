@@ -11,6 +11,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 - `help` mode on `/matt-pocock-skills-patch`: lists all modes with a one-line summary and points to the skill's `README.md` for detail. Read-only, no side effects.
 - One-sentence "why" clause on the `matt-pocock-skills-patch` entry in root `README.md`'s bucket list, explaining why the patch exists (not just what it does).
 - `wayfinder-unresolved` now reports a third category: `Type: task` tickets, created by mattpocock's own `to-tickets` skill, shown under a `TRIAGE` label with their raw triage status (`needs-triage`/`needs-info`/`ready-for-agent`/`ready-for-human`/`wontfix`, per the project's `docs/agents/triage-labels.md`) instead of being forced through wayfinder's own vocabulary.
+- "Patch granularity" section in `SKILL.md`: a table of which patches are independently removable from a project today (only the audit script, Review/QA checklist, and code review model policy are; `Parked` status and the `Task:` field are fused into one `issue-tracker.md` replacement), plus two not-yet-built ways to split `Parked`/`Task:` apart (marker comments for manual removal, or a full true/false flag config read by `apply`).
 
 ### Changed
 - Documented the versioning convention (SemVer + `CHANGELOG.md` + annotated tags) in `CLAUDE.md`.

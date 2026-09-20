@@ -168,6 +168,39 @@ and matters when someone asks "why isn't this just upstream wayfinder."
   concern specifically, but small and generic enough to travel with this
   same patch set.
 
+## Patch granularity
+
+Not every patch below is independently removable from a project today.
+This is the actual state, not an aspiration - useful when someone wants to
+back one specific patch out of a project without the others.
+
+| Patch | Where it lives | Independently removable today? |
+| --- | --- | --- |
+| `Parked` status | `docs/agents/issue-tracker.md`, woven into the same prose as the `Task:` field | **No** - the file is a full replacement, not a diff; no marker separates the two |
+| `Task:` field | `docs/agents/issue-tracker.md`, same file as above | **No** - same reason |
+| `audit` script + its `TRIAGE` reporting | `scripts/audit.py`, plus its own `SKILL.md` mode and `CLAUDE.md` subsection | **Yes** - its own file and its own `CLAUDE.md` subsection |
+| Review/QA checklist | `references/review-qa-block.md` | **Yes** - already opt-in, never written automatically (see step 4 above) |
+| Code review model policy | its own `CLAUDE.md` subsection | **Yes** - already its own subsection, offered/replaced independently of the audit-script one (see step 3 above) |
+
+`Parked` and `Task:` are stuck together because `docs/agents/issue-tracker.md`
+is written as one continuous document, not as addressable blocks - splitting
+them apart would need restructuring that file first. Two ways to do that,
+not yet built, different cost:
+
+- **Structural only**: wrap each patch's prose in the file with a marker
+  comment (e.g. `<!-- patch:parked-status -->` ... `<!-- /patch:parked-status -->`),
+  so a human or agent can find and delete one block by hand. No automation,
+  no state to track - just makes manual removal safe and unambiguous instead
+  of "find the right paragraphs and hope nothing else depends on them."
+- **True/false flag system**: a config file in the target project (e.g.
+  `docs/agents/matt-pocock-skills-patch.md` with `parked-status: true`,
+  `task-field: true`, ...) that `apply` reads on every run, writing or
+  removing each patch's block to match. Needs idempotent add/remove logic
+  per block, and has to not clobber the project-specific merges step 1
+  already preserves when re-applying - a real feature, not a doc change,
+  and meaningfully more to build and keep correct than the structural
+  option.
+
 ## After applying
 
 Report back to the user exactly what was written/changed/skipped, file by
