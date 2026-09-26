@@ -12,6 +12,6 @@ User-invoked (`/worktree-setup`). See [`SKILL.md`](./SKILL.md) for the full inst
 npx skills add -g meludi/skills --skill=worktree-setup
 ```
 
-**Without an agent** (e.g. a worktree tool's setup hook): run `scripts/setup.sh` from inside the worktree, at the path the global install put it (`~/.agents/skills/worktree-setup/scripts/setup.sh`).
+**Without an agent** (e.g. a worktree tool's setup hook): run `scripts/setup.sh` from inside the worktree, at the path the global install put it (for Claude Code, `~/.claude/skills/worktree-setup/scripts/setup.sh`).
 
 **Prerequisites**: a non-bare main checkout (the main worktree is the parent of the git common dir). Bash.
