@@ -11,18 +11,25 @@ Personal Claude Code skills (`skills/<bucket>/<name>/SKILL.md`, installable via 
 ## Install into a project
 
 ```bash
-npx skills add meludi/skills --skill=<name>
+npx skills@1.7.0 add meludi/skills --skill=<name> -y
 ```
 
-Works the same for a private repo as a public one, using your existing Git/`gh` credentials. Creates a project-local `.claude/skills/<name>` symlink into `.agents/skills/<name>`, recorded in that project's `skills-lock.json` — restore later with `npx skills experimental_install`.
+Works the same for a private repo as a public one, using your existing Git/`gh` credentials. Puts the skill's files in `.agents/skills/<name>` (read directly by most agents — Codex, Cursor, Gemini CLI, ...), a `.claude/skills/<name>` symlink into it for Claude Code (which only reads `.claude/skills`), and an entry in that project's `skills-lock.json`.
+
+**Commit all three** — don't gitignore `.agents/`. A clone, worktree or CI checkout then has exactly the committed skill state, with no restore step. `npx skills experimental_install` is not a reliable restore: it fetches the source's current upstream state rather than what the lock recorded (its `computedHash` is never checked), and rewrites every hash when the CLI version changes.
+
+**Pin the CLI version** (`skills@1.7.0`, bump deliberately): a bare `npx skills` can run a stale cached release with different commands.
+
+Don't edit files under `.agents/` — the next update overwrites them. Project-specific deltas to a skill's behaviour go in the project's `CLAUDE.md`.
 
 ## Update an installed skill
 
 ```bash
-npx skills update <name>
+npx skills@1.7.0 update -p -y <name>
+git diff .agents skills-lock.json
 ```
 
-Run from the project the skill was installed into. Pulls the current state of that skill from this repo. Omit `<name>` to update every skill installed from any source. Add `-g` if it was installed globally (`npx skills add -g ...`) instead of project-local.
+Run from the project the skill was installed into. Pulls the current state of that skill from this repo. Omit `<name>` to update every skill installed from any source. Review the diff — it's the upstream change about to take effect — then commit it. Use `-g` instead of `-p` for a skill installed globally (`npx skills add -g ...`); reserve global installs for skills not tied to any one project.
 
 This only refreshes the skill definition itself. Some skills (e.g. `matt-pocock-skills-patch`) write copies of their content into the target project's own files (`CLAUDE.md`, `docs/agents/...`) — those copies don't stay live-linked, so after updating, re-invoke the skill (e.g. `/matt-pocock-skills-patch`) to actually re-apply the refreshed content. Check that skill's own `README.md`/`SKILL.md` for whether it writes files or only gives instructions.
 

@@ -11,7 +11,7 @@ A linked worktree only gets tracked files. Everything gitignored stays behind in
 
 Split of responsibilities: this skill holds the *how* (`scripts/setup.sh`); the project holds the *what* — a committed `.worktree-setup` manifest in its root, created once (step 3), then only read. Every worktree branched after that commit carries the manifest.
 
-Install globally (`npx skills add -g`), not per project: a project-local install lives in the gitignored `.agents/`, which is exactly what's missing in a fresh worktree.
+Install it per project like any skill, with `.agents/` committed — then every worktree checks out the skill along with everything else. Only a project that still gitignores `.agents/` needs a global install (`npx skills add -g`): there, a project-local copy is exactly what's missing in a fresh worktree.
 
 ## 1. Run the manifest
 
@@ -41,15 +41,15 @@ Take build commands from the project's `README.md`/contributing docs, not guesse
 After the user confirms, write `.worktree-setup` to the worktree root — a short header comment, then one entry per line, e.g.:
 
 ```
-# Worktree setup, applied by the global worktree-setup skill
-# (npx skills add -g meludi/skills --skill=worktree-setup).
+# Worktree setup, applied by the worktree-setup skill
+# (/worktree-setup, or .claude/skills/worktree-setup/scripts/setup.sh).
 link .agents
 link data
 build .venv/bin/pytest python3 -m venv .venv && .venv/bin/pip install -e .
 build node_modules/.package-lock.json npm ci
 ```
 
-Run step 1 again. Then suggest committing the manifest to the main branch, plus a one-line README note that worktrees need this global skill and how to install it. Don't commit unasked.
+Run step 1 again. Then suggest committing the manifest to the main branch, plus a one-line README note on running `/worktree-setup` in a new worktree. If the skill isn't installed in the project yet, suggest installing it there. Don't commit unasked.
 
 ## 4. Verify
 

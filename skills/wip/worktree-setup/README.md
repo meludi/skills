@@ -6,12 +6,14 @@ User-invoked (`/worktree-setup`). See [`SKILL.md`](./SKILL.md) for the full inst
 
 **What it does**: the skill holds the logic, the project holds a committed `.worktree-setup` manifest in its root listing what to restore — `link <path>` (symlink to the main checkout) and `build <marker> <command>` (run unless the marker file exists). `scripts/setup.sh` applies it idempotently. If a project has no manifest yet, the skill diffs gitignored paths between the main checkout and the worktree (`scripts/missing-ignored.sh`), proposes link/build/skip per path, and writes the manifest after confirmation. It also checks for dangling skill symlinks and for symlinks showing up as untracked (directory-only `foo/` ignore patterns don't match symlinks).
 
-**Install**: globally, not per project — a project-local install lives in the gitignored `.agents/`, the thing that's missing in a fresh worktree.
+**Install**: per project, with `.agents/` committed (see the root `README.md`) — every worktree then checks out the skill itself.
 
 ```bash
-npx skills add -g meludi/skills --skill=worktree-setup
+npx skills@1.7.0 add meludi/skills --skill=worktree-setup -y
 ```
 
-**Without an agent** (e.g. a worktree tool's setup hook): run `scripts/setup.sh` from inside the worktree, at the path the global install put it (for Claude Code, `~/.claude/skills/worktree-setup/scripts/setup.sh`).
+Only a project that still gitignores `.agents/` needs `-g` instead: there, a project-local copy is the very thing missing in a fresh worktree.
+
+**Without an agent** (e.g. a worktree tool's setup hook): run `.claude/skills/worktree-setup/scripts/setup.sh` from the worktree root (or `~/.claude/skills/...` for a global install).
 
 **Prerequisites**: a non-bare main checkout (the main worktree is the parent of the git common dir). Bash.
