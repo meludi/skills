@@ -86,7 +86,7 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do
     esac
 done 3<.worktree-setup
 
-if [ -L .agents ] && ! cmp -s skills-lock.json "$main/skills-lock.json"; then
+if [ -L .agents ] && [ -f skills-lock.json ] && ! cmp -s skills-lock.json "$main/skills-lock.json"; then
     echo "warning skills-lock.json differs from the main checkout's -" \
         "a linked .agents/ may not match it"
 fi

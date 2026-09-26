@@ -43,11 +43,12 @@ After the user confirms, write `.worktree-setup` to the worktree root — a shor
 ```
 # Worktree setup, applied by the worktree-setup skill
 # (/worktree-setup, or .claude/skills/worktree-setup/scripts/setup.sh).
-link .agents
 link data
 build .venv/bin/pytest python3 -m venv .venv && .venv/bin/pip install -e .
 build node_modules/.package-lock.json npm ci
 ```
+
+Add `link .agents` only in a project that still gitignores `.agents/`; with the skills committed, the worktree already has them.
 
 Run step 1 again. Then suggest committing the manifest to the main branch, plus a one-line README note on running `/worktree-setup` in a new worktree. If the skill isn't installed in the project yet, suggest installing it there. Don't commit unasked.
 
