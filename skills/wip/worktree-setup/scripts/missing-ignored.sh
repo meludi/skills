@@ -22,6 +22,7 @@ if [ "$root" = "$main" ]; then
     exit 2
 fi
 
+# Keep in sync with finish-check.sh.
 noise='(^|/)(__pycache__|\.pytest_cache|\.ruff_cache|\.mypy_cache|\.DS_Store|\.claude/worktrees|dist|build|coverage|test-results|\.next|\.turbo|\.cache)(/|$)|\.(pyc|log|lock)$'
 
 git -C "$main" ls-files --others --ignored --exclude-standard --directory |

@@ -1,6 +1,6 @@
 ---
 name: worktree-setup
-description: "Make a linked git worktree usable: restore everything `git worktree add` leaves out because it is gitignored (agent skill payloads behind dangling `.claude/skills` symlinks, local agent settings, venvs, node_modules, local data). Applies the project's committed `.worktree-setup` manifest via this skill's `scripts/setup.sh`; if the project has none yet, finds what's missing against the main checkout, proposes link/build/skip per path, and writes the manifest. Use when project skills are missing in a worktree, tests or hooks fail there for missing tools, or right after creating a worktree."
+description: "Make a linked git worktree usable: restore everything `git worktree add` leaves out because it is gitignored (agent skill payloads behind dangling `.claude/skills` symlinks, local agent settings, venvs, node_modules, local data). Applies the project's committed `.worktree-setup` manifest via this skill's `scripts/setup.sh`; if the project has none yet, finds what's missing against the main checkout, proposes link/build/skip per path, and writes the manifest. Also checks, before a worktree is removed, that no work would be lost (`check`), and walks through merging and removing it with confirmation at each step (`finish`). Use when project skills are missing in a worktree, tests or hooks fail there for missing tools, right after creating a worktree, or when the user wants to know whether a worktree can go, or to merge and close it."
 user-invocable: true
 allowed-tools: Bash Read Edit Write Glob Grep
 ---
@@ -12,6 +12,12 @@ A linked worktree only gets tracked files. Everything gitignored stays behind in
 Split of responsibilities: this skill holds the *how* (`scripts/setup.sh`); the project holds the *what* — a committed `.worktree-setup` manifest in its root, created once (step 3), then only read. Every worktree branched after that commit carries the manifest.
 
 Install it per project like any skill, with `.agents/` committed — then every worktree checks out the skill along with everything else. Only a project that still gitignores `.agents/` needs a global install (`npx skills add -g`): there, a project-local copy is exactly what's missing in a fresh worktree.
+
+## Modes
+
+- no argument: set the worktree up, steps 1-5 below.
+- `check`: only report whether the worktree can be removed without losing work, see "Check before removing". Changes nothing.
+- `finish`: merge, check and remove, confirmed step by step, see "Finish a worktree".
 
 ## 1. Run the manifest
 
@@ -62,8 +68,29 @@ Run step 1 again. Then suggest committing the manifest to the main branch, plus 
 
 One line per path (linked / built / skipped / still missing). If skills were restored and don't show up in the session, the user needs to restart it — skills are usually loaded at session start.
 
+## Check before removing (`check`)
+
+Run this skill's `scripts/finish-check.sh` from the worktree (pass `--base <branch>` if the work belongs somewhere other than `main`/`master`/`origin/HEAD`'s branch). It is read-only and prints one line per finding - `[ok]`, `[LOSS]` (removing the worktree now would lose it), `[BLOCKED]` (a fast-forward merge can't run as is), `[note]` - and a result line. Exit 0 safe to remove, 1 error, 2 run in the main checkout, 3 not safe yet.
+
+Relay it in plain sentences in the user's language, as a state, not an action: "your 2 commits are already in main" - never phrasing that reads as if this skill just merged something. Name every `[LOSS]` path and what the user could do about it (commit, merge, copy elsewhere, add a manifest entry). Change nothing.
+
+## Finish a worktree (`finish`)
+
+Merging and removing, each only after the user confirms it in the conversation. Stop at the first step that fails and say why.
+
+1. **Check.** Run `scripts/finish-check.sh` as in `check`. A `[LOSS]` on Changes stops here: uncommitted work gets committed first, following the user's commit rules - not by this skill. Mention any stash note.
+2. **Merge, if Commits shows `[LOSS]`.**
+   - Merge line `[ok]`: show the fast-forward command it prints and how many commits it brings in, wait for confirmation, run it, then run the check again.
+   - Merge line `[BLOCKED]`: stop and explain. If the base moved on, the options are rebasing the branch (rewrites its history) or a merge commit - the user picks; never choose or run either unasked. If the base's checkout has uncommitted changes, someone may be working there; leave it alone.
+   - Only fast-forwards, never pushes.
+3. **Untracked files.** List every remaining `[LOSS]` path and ask whether it may go. Don't copy or delete anything on your own.
+4. **Remove.** Only once the check reports "safe to remove", or the user accepted every remaining loss. Offer two ways:
+   - Here: show `git -C <main checkout> worktree remove <worktree>` and `git -C <main checkout> branch -d <branch>`, run both after confirmation - from the main checkout, never with `--force` or `-D`. Afterwards this session's working directory is gone: tell the user to end it.
+   - In the tool that created the worktree (an IDE or workspace manager that tracks its worktrees): stop and tell the user everything is saved and they can remove it there, so the tool's own state stays consistent.
+
 ## Rules
 
-- Never modify the main checkout — it's the source, not the target.
+- Never modify the main checkout — it's the source, not the target. Sole exception: `finish`'s confirmed fast-forward merge and worktree removal.
 - Never delete or overwrite an existing, non-dangling path in the worktree; a dangling symlink may be replaced.
 - Never commit the manifest or `.gitignore` changes unasked — follow the user's commit rules.
+- `check` never changes anything; `finish` never pushes, rebases, creates merge commits, or forces a removal or branch deletion.
