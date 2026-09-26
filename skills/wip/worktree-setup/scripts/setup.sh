@@ -13,9 +13,9 @@
 #                                command writes late, so a run that failed
 #                                halfway is redone rather than reported "ok"
 #
-# Built in, no entry needed: a warning when skills-lock.json differs from
-# the main checkout's, and a final check for dangling .claude/skills
-# symlinks - each skipped when the project has no such file/dir.
+# Built in, no entry needed: a warning when .agents is linked (not
+# committed) and skills-lock.json differs from the main checkout's, and a
+# final check for dangling .claude/skills symlinks.
 #
 # Run from anywhere inside the worktree. Exit codes: 0 done (or main
 # checkout, nothing to do), 1 error or bare repo, 3 no manifest.
@@ -86,7 +86,7 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do
     esac
 done 3<.worktree-setup
 
-if [ -f skills-lock.json ] && ! cmp -s skills-lock.json "$main/skills-lock.json"; then
+if [ -L .agents ] && ! cmp -s skills-lock.json "$main/skills-lock.json"; then
     echo "warning skills-lock.json differs from the main checkout's -" \
         "a linked .agents/ may not match it"
 fi
