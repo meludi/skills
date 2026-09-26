@@ -5,6 +5,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 ## [Unreleased]
 
 ### Added
+- `worktree-setup` skill (`wip/`): restores gitignored state missing from a linked git worktree (dangling `.claude/skills` symlinks into `.agents/`, venvs, `node_modules`, local data) by running the project's `scripts/worktree-setup.sh`, or by diffing against the main checkout (bundled `scripts/missing-ignored.sh`), proposing symlink/rebuild/skip per path, and offering to write that script. Installed globally, since a project-local skill is exactly what's missing in a broken worktree.
 - "Update an installed skill" section in root `README.md` documenting `npx skills update <name>`.
 - Explicit `apply` mode on `/matt-pocock-skills-patch`, as a named alias for the no-argument default — makes both modes (`apply`, `wayfinder-unresolved`) equally discoverable without renaming the skill itself.
 - "Why this exists" section in `matt-pocock-skills-patch/README.md` summarizing the core problem the patch layer solves.
