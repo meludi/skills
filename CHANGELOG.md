@@ -4,8 +4,10 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-09-26
+
 ### Added
-- `worktree-setup` skill (`wip/`): restores gitignored state missing from a linked git worktree (dangling `.claude/skills` symlinks into `.agents/`, venvs, `node_modules`, local data) by running the project's `scripts/worktree-setup.sh`, or by diffing against the main checkout (bundled `scripts/missing-ignored.sh`), proposing symlink/rebuild/skip per path, and offering to write that script. Installed globally, since a project-local skill is exactly what's missing in a broken worktree.
+- `worktree-setup` skill (`wip/`): restores gitignored state missing from a linked git worktree (local agent settings, venvs, `node_modules`, local data). The skill holds the logic (`scripts/setup.sh`); a project commits only a `.worktree-setup` manifest (`link <path>` to symlink to the main checkout, `build <marker> <command>` to run unless the marker exists). Without a manifest, it diffs gitignored paths against the main checkout (`scripts/missing-ignored.sh`), proposes link/build/skip per path, and writes one. Installed per project like any other skill; only projects that still gitignore `.agents/` need a global install.
 - "Update an installed skill" section in root `README.md` documenting `npx skills update <name>`.
 - Explicit `apply` mode on `/matt-pocock-skills-patch`, as a named alias for the no-argument default — makes both modes (`apply`, `wayfinder-unresolved`) equally discoverable without renaming the skill itself.
 - "Why this exists" section in `matt-pocock-skills-patch/README.md` summarizing the core problem the patch layer solves.
@@ -19,8 +21,6 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ### Changed
 - Root `README.md` install/update sections now recommend committing `.agents/` together with the `.claude/skills` symlinks and `skills-lock.json`, pinning the `skills` CLI version, and reviewing the diff after `update`, instead of gitignoring `.agents/` and restoring it via `npx skills experimental_install` (which fetches upstream HEAD rather than the locked state and never checks `computedHash`).
-- `worktree-setup` is now installed per project like any other skill; a global install is only needed for projects that still gitignore `.agents/`.
-- `worktree-setup` now holds the setup logic itself (`scripts/setup.sh`) instead of delegating to a per-project `scripts/worktree-setup.sh`: projects only commit a `.worktree-setup` manifest (`link <path>`, `build <marker> <command>`), matching how `matt-pocock-skills-patch` keeps its logic in the skill and reads project data. Install instructions now use `npx skills add -g` rather than a symlink into this repo.
 - Documented the versioning convention (SemVer + `CHANGELOG.md` + annotated tags) in `CLAUDE.md`.
 - Clarified in root `README.md` and `matt-pocock-skills-patch/README.md` that `npx skills update` only refreshes the skill definition itself — skills that write copies into the target project (like `matt-pocock-skills-patch`) need re-invoking afterward to actually re-apply the refreshed content.
 - Removed first-person ("my personal patches") phrasing from `SKILL.md` and root `README.md` — this content ships into other people's projects, not just the author's own.
@@ -28,8 +28,6 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 - Renamed the `wayfinder-unresolved` mode to `audit` (`/matt-pocock-skills-patch audit [effort]`), and its bundled script `scripts/wayfinder_unresolved.py` to `scripts/audit.py`, for a shorter command name.
 
 ### Fixed
-- `worktree-setup`'s `setup.sh` only warns about a `skills-lock.json` mismatch when `.agents` is a symlink to the main checkout; with `.agents/` committed the worktree's own skills match its own lock by construction.
-- `worktree-setup`'s step-3 example manifest no longer includes `link .agents`, which contradicted committing `.agents/`; it's now noted as needed only for projects that still gitignore it.
 - `wayfinder-unresolved` presentation instructions now explicitly forbid grouping/summarizing tickets into prose (e.g. "60+ resolved, not listed individually") — real-world use on a project with 80+ task tickets showed the agent collapsing most of them into a summary sentence and dropping their paths, once the list got long, despite the per-ticket format already being specified.
 - `wayfinder-unresolved` presentation instructions (in `SKILL.md` and `references/claude-md-snippet.md`) now require keeping the issue number alongside the re-linked title, and the same for "blocked by" references — real-world use showed both silently dropping to bare numbers/names, making tickets hard to actually open.
 - Same instructions now also require the ticket's actual relative file path, not just number + title — "re-link ... to its file" was implying it without ever saying to print the path, so real-world output had no way to actually open the file.
