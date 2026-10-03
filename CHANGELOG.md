@@ -11,6 +11,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ### Changed
 - `worktree-setup/README.md`: restructured the manifest-entry table and the mode descriptions (default/`check`/`finish`/`help`) into tables, replacing dense nested prose.
+- `matt-pocock-skills-patch/README.md`: restructured the "How to run it" section into a command table, an `audit`-parameters table, and a numbered report-category list, replacing dense nested prose.
 
 ## [0.3.0] - 2026-09-26
 
