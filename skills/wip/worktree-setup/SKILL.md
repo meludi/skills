@@ -1,6 +1,6 @@
 ---
 name: worktree-setup
-description: "Make a linked git worktree usable: restore everything `git worktree add` leaves out because it is gitignored (agent skill payloads behind dangling `.claude/skills` symlinks, local agent settings, venvs, node_modules, local data). Applies the project's committed `.worktree-setup` manifest via this skill's `scripts/setup.sh`; if the project has none yet, finds what's missing against the main checkout, proposes link/build/skip per path, and writes the manifest. Also checks, before a worktree is removed, that no work would be lost (`check`), and walks through merging and removing it with confirmation at each step (`finish`). Use when project skills are missing in a worktree, tests or hooks fail there for missing tools, right after creating a worktree, or when the user wants to know whether a worktree can go, or to merge and close it."
+description: "Make a linked git worktree usable: restore everything `git worktree add` leaves out because it is gitignored (agent skill payloads behind dangling `.claude/skills` symlinks, local agent settings, venvs, node_modules, local data). Applies the project's committed `.worktree-setup` manifest via this skill's `scripts/setup.sh`; if the project has none yet, finds what's missing against the main checkout, proposes link/build/skip per path, and writes the manifest. Also checks, before a worktree is removed, that no work would be lost (`check`), walks through merging and removing it with confirmation at each step (`finish`), and lists its modes (`help`). Use when project skills are missing in a worktree, tests or hooks fail there for missing tools, right after creating a worktree, or when the user wants to know whether a worktree can go, or to merge and close it."
 user-invocable: true
 allowed-tools: Bash Read Edit Write Glob Grep
 ---
@@ -18,6 +18,7 @@ Install it per project like any skill, with `.agents/` committed — then every 
 - no argument: set the worktree up, steps 1-5 below.
 - `check`: only report whether the worktree can be removed without losing work, see "Check before removing". Changes nothing.
 - `finish`: merge, check and remove, confirmed step by step, see "Finish a worktree".
+- `help`: read-only, no side effects. Print this list of modes with a one-line summary of what each does, and point to this skill's own `README.md` for full detail. Skip everything else in this file.
 
 ## 1. Run the manifest
 

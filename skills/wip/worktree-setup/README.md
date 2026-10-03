@@ -4,9 +4,23 @@ User-invoked (`/worktree-setup`). See [`SKILL.md`](./SKILL.md) for the full inst
 
 **Why this exists**: `git worktree add` (and every tool built on it — Claude Code's own worktrees, and worktree-based agent workspace managers) only checks out tracked files. Gitignored state stays in the main checkout, and tracked files that point at it break: committed `.claude/skills/<name>` symlinks into a gitignored `.agents/` dangle, so project skills silently disappear; hooks calling `.venv/bin/...` fail. Fixing this by hand per worktree gets repeated and forgotten.
 
-**What it does**: the skill holds the logic, the project holds a committed `.worktree-setup` manifest in its root listing what to restore — `link <path>` (symlink to the main checkout) and `build <marker> <command>` (run unless the marker file exists). `scripts/setup.sh` applies it idempotently. If a project has no manifest yet, the skill diffs gitignored paths between the main checkout and the worktree (`scripts/missing-ignored.sh`), proposes link/build/skip per path, and writes the manifest after confirmation. It also checks for dangling skill symlinks and for symlinks showing up as untracked (directory-only `foo/` ignore patterns don't match symlinks).
+**What it does**: the skill holds the logic; the project holds a committed `.worktree-setup` manifest in its root listing what to restore. `scripts/setup.sh` applies it idempotently.
 
-**Closing a worktree**: `/worktree-setup check` reports whether the worktree can be removed without losing work: uncommitted changes, commits not yet in the base branch, gitignored files that neither a manifest `link` nor `build` entry covers, stash entries from the branch. Read-only, via `scripts/finish-check.sh`. `/worktree-setup finish` walks through the whole close-out, each step only after confirmation: fast-forward merge into the base branch, the check, then removing the worktree and branch here, or handing off to the tool that created it. Never pushes, rebases or forces anything.
+| Manifest entry | Meaning |
+|---|---|
+| `link <path>` | Symlink `<path>` to the main checkout. |
+| `build <marker> <command>` | Run `<command>` unless `<marker>` file already exists. |
+
+If a project has no manifest yet, the skill diffs gitignored paths between the main checkout and the worktree (`scripts/missing-ignored.sh`), proposes link/build/skip per path, and writes the manifest after confirmation. It also checks for dangling skill symlinks and for symlinks showing up as untracked (directory-only `foo/` ignore patterns don't match symlinks).
+
+**Modes** — same command, plain text arguments this skill's own `SKILL.md` parses, not separate registered commands, so no autocomplete for them.
+
+| Command | Does |
+|---|---|
+| `/worktree-setup` | Set up the worktree: apply the `.worktree-setup` manifest, or find what's missing and write one if the project has none yet. |
+| `/worktree-setup check` | Read-only (`scripts/finish-check.sh`). Reports whether the worktree can be removed without losing work: uncommitted changes, commits not yet in the base branch, gitignored files that neither a manifest `link` nor `build` entry covers, stash entries from the branch. |
+| `/worktree-setup finish` | Walks the whole close-out, each step only after confirmation: fast-forward merge into the base branch, the check above, then removing the worktree and branch here, or handing off to the tool that created it. Never pushes, rebases or forces anything. |
+| `/worktree-setup help` | Read-only, no side effects. Lists these modes with a one-line summary each, points here for full detail. |
 
 **Install**: per project, with `.agents/` committed (see the root `README.md`) — every worktree then checks out the skill itself.
 
