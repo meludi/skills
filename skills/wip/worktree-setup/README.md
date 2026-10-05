@@ -46,7 +46,12 @@ Only a project that still gitignores `.agents/` needs `-g` instead: there, a pro
 npx skills@1.7.0 update -p -y worktree-setup
 ```
 
-Refreshes this skill's own files under `.agents/skills/worktree-setup`. Nothing extra needed after — nothing is copied into project files; the `.worktree-setup` manifest is user-authored and the skill never overwrites it once written.
+## After install or update
+
+| When | Do this |
+|---|---|
+| After install | Run `/worktree-setup` in each worktree that needs it — applies the manifest, or finds what's missing and writes one if the project has none yet. |
+| After `npx skills update` | Nothing — `npx skills update` only refreshes this skill's own files, and nothing is copied into project files; the `.worktree-setup` manifest is user-authored and the skill never overwrites it once written. |
 
 ## Prerequisites
 

@@ -14,7 +14,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 ### Changed
 - `worktree-setup/README.md`: restructured the manifest-entry table and the mode descriptions (default/`check`/`finish`/`help`) into tables, replacing dense nested prose.
 - `matt-pocock-skills-patch/README.md`: restructured the "How to run it" section into a command table, an `audit`-parameters table, and a numbered report-category list, replacing dense nested prose.
-- `worktree-setup/README.md` and `matt-pocock-skills-patch/README.md`: converted every section label (`Why this exists`, `What it does`, `Modes`, `` `audit` parameters ``, `` `audit` report ``, `Install`, `Prerequisites`, ...) from inline bold text to proper `##` headings; added an `Install` passage (where missing) and a matching `Update` passage with the full `npx skills update` command, placed right before `Prerequisites`.
+- `worktree-setup/README.md` and `matt-pocock-skills-patch/README.md`: converted every section label (`Why this exists`, `What it does`, `Modes`, `` `audit` parameters ``, `` `audit` report ``, `Install`, `Prerequisites`, ...) from inline bold text to proper `##` headings; added an `Install` passage (where missing) and a matching `Update` passage with the full `npx skills update` command, placed right before `Prerequisites`; added an "After install or update" table spelling out the manual follow-up step each requires (if any).
 
 ## [0.3.0] - 2026-09-26
 

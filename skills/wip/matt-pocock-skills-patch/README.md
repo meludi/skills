@@ -62,7 +62,12 @@ npx skills@1.7.0 add meludi/skills --skill=matt-pocock-skills-patch -y
 npx skills@1.7.0 update -p -y matt-pocock-skills-patch
 ```
 
-Refreshes this skill's own files under `.agents/skills/matt-pocock-skills-patch`. Does **not** refresh `docs/agents/issue-tracker.md` or the `CLAUDE.md` subsections — those are one-time copies in the target project, not live references. Re-run `/matt-pocock-skills-patch` afterward to re-apply the refreshed content; it checks for and preserves project-specific additions before overwriting, so re-running is safe.
+## After install or update
+
+| When | Do this |
+|---|---|
+| After install | Run `/matt-pocock-skills-patch` (`apply` mode) to apply the patches into the target project. |
+| After `npx skills update` | Re-run `/matt-pocock-skills-patch` to re-apply the refreshed `docs/agents/issue-tracker.md` and `CLAUDE.md` content — `npx skills update` only refreshes this skill's own files, not those one-time copies. Safe to re-run: it checks for and preserves project-specific additions before overwriting. |
 
 ## Prerequisites
 
