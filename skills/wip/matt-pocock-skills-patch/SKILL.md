@@ -19,10 +19,13 @@ exactly the way this skill writes it.
 
 - `/matt-pocock-skills-patch` or `/matt-pocock-skills-patch apply` — apply/check
   the patches. Continue below.
-- `/matt-pocock-skills-patch audit [effort] [--no-resolved|--nr]` — audit mode, read-only:
-  run this skill's own `scripts/audit.py [effort] [--no-resolved|--nr]`, with the
+- `/matt-pocock-skills-patch audit [effort] [--no-resolved|--nr] [--backlog]` — audit mode, read-only:
+  run this skill's own `scripts/audit.py [effort] [--no-resolved|--nr] [--backlog]`, with the
   target project's root as the working directory, then report the results and
-  skip everything else in this file. Its slug-based ticket names are a rough
+  skip everything else in this file. The no-argument scan covers every effort
+  with a `map.md` or an `issues/` folder — so a ticket collection (a backlog
+  without a map) is included; `--backlog` restricts it to exactly those
+  map-less efforts. Its slug-based ticket names are a rough
   label only — re-link each one to its file with the real title, keeping the
   issue number, its `Type:` (`research`/`prototype`/`grilling`/`task`), and
   the file's actual relative path alongside it, e.g.

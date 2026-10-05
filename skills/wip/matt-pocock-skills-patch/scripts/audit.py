@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List unresolved wayfinder work across .scratch/*/map.md efforts.
+"""List unresolved wayfinder work across .scratch/* efforts (map.md or issues/ folder).
 
 Reports three distinct things, since "Status: resolved" on a grilling/prototype
 ticket only means "the decision was made" - not "it was implemented":
@@ -32,8 +32,10 @@ ticket only means "the decision was made" - not "it was implemented":
 Usage: normally reached via `/matt-pocock-skills-patch audit [effort]`
 (see that skill's SKILL.md), which runs this script for you. To run it
 directly instead, from the target project's root directory:
-    python3 <path-to-this-skill>/scripts/audit.py [--no-resolved|--nr] [effort ...]
-Without arguments, scans every effort under .scratch/ that has a map.md.
+    python3 <path-to-this-skill>/scripts/audit.py [--no-resolved|--nr] [--backlog] [effort ...]
+Without arguments, scans every effort under .scratch/ that has a map.md or an
+`issues/` folder (a wayfinder map, or a ticket collection such as a backlog).
+`--backlog` restricts that scan to efforts without a `map.md`.
 
 `--no-resolved` (alias `--nr`) drops `Type: task` tickets whose raw `Status:` is
 "resolved" from the TRIAGE section (case-insensitive match on the raw
@@ -178,11 +180,18 @@ def report_effort(
 def main() -> None:
     args = sys.argv[1:]
     hide_resolved = "--no-resolved" in args or "--nr" in args
-    requested = [a for a in args if a not in ("--no-resolved", "--nr")]
+    backlogs_only = "--backlog" in args
+    requested = [a for a in args if a not in ("--no-resolved", "--nr", "--backlog")]
     if requested:
         efforts = [SCRATCH / name for name in requested]
     else:
-        efforts = sorted(d for d in SCRATCH.iterdir() if (d / "map.md").exists())
+        efforts = sorted(
+            d
+            for d in SCRATCH.iterdir()
+            if d.is_dir() and ((d / "map.md").exists() or (d / "issues").is_dir())
+        )
+    if backlogs_only:
+        efforts = [d for d in efforts if not (d / "map.md").exists()]
 
     for effort_dir in efforts:
         issues_dir = effort_dir / "issues"
