@@ -5,6 +5,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 ## [Unreleased]
 
 ### Added
+- `--nr` as a short alias for `--no-resolved` on `/matt-pocock-skills-patch audit`.
 - `help` mode on `/worktree-setup`: lists all modes with a one-line summary and points to the skill's `README.md` for detail. Read-only, no side effects.
 - `worktree-setup`: `check` mode (`scripts/finish-check.sh`) reports, read-only, whether a linked worktree can be removed without losing work - uncommitted changes, commits not yet in the base branch (rebased copies count as merged), gitignored paths no manifest `link`/`build` entry covers, stash entries from the branch - and whether a fast-forward merge is possible.
 - `worktree-setup`: `finish` mode walks through closing a worktree, each step only after confirmation: fast-forward merge, the check, then `git worktree remove` + `git branch -d` from the main checkout, or a hand-off to the tool that created the worktree. Never pushes, rebases, creates merge commits or forces anything.

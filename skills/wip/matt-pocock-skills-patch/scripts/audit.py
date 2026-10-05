@@ -32,10 +32,10 @@ ticket only means "the decision was made" - not "it was implemented":
 Usage: normally reached via `/matt-pocock-skills-patch audit [effort]`
 (see that skill's SKILL.md), which runs this script for you. To run it
 directly instead, from the target project's root directory:
-    python3 <path-to-this-skill>/scripts/audit.py [--no-resolved] [effort ...]
+    python3 <path-to-this-skill>/scripts/audit.py [--no-resolved|--nr] [effort ...]
 Without arguments, scans every effort under .scratch/ that has a map.md.
 
-`--no-resolved` drops `Type: task` tickets whose raw `Status:` is
+`--no-resolved` (alias `--nr`) drops `Type: task` tickets whose raw `Status:` is
 "resolved" from the TRIAGE section (case-insensitive match on the raw
 string, not a canonical triage role - see NEEDS_TASK_FIELD_TYPES/TASK_TYPE
 comments below for why this script can't otherwise tell a task ticket is
@@ -177,8 +177,8 @@ def report_effort(
 
 def main() -> None:
     args = sys.argv[1:]
-    hide_resolved = "--no-resolved" in args
-    requested = [a for a in args if a != "--no-resolved"]
+    hide_resolved = "--no-resolved" in args or "--nr" in args
+    requested = [a for a in args if a not in ("--no-resolved", "--nr")]
     if requested:
         efforts = [SCRATCH / name for name in requested]
     else:

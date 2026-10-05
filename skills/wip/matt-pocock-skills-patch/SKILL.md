@@ -19,8 +19,8 @@ exactly the way this skill writes it.
 
 - `/matt-pocock-skills-patch` or `/matt-pocock-skills-patch apply` — apply/check
   the patches. Continue below.
-- `/matt-pocock-skills-patch audit [effort] [--no-resolved]` — audit mode, read-only:
-  run this skill's own `scripts/audit.py [effort] [--no-resolved]`, with the
+- `/matt-pocock-skills-patch audit [effort] [--no-resolved|--nr]` — audit mode, read-only:
+  run this skill's own `scripts/audit.py [effort] [--no-resolved|--nr]`, with the
   target project's root as the working directory, then report the results and
   skip everything else in this file. Its slug-based ticket names are a rough
   label only — re-link each one to its file with the real title, keeping the
@@ -44,7 +44,7 @@ exactly the way this skill writes it.
   (possibly renamed) label string when explaining a `TRIAGE` ticket to the
   user — but always show the raw string from the ticket file itself
   alongside that translation, never silently substitute one for the other.
-  Pass `--no-resolved` to drop `TRIAGE` tickets whose raw `Status:` is
+  Pass `--no-resolved` (alias `--nr`) to drop `TRIAGE` tickets whose raw `Status:` is
   "resolved" from the report once they're no longer interesting on
   repeat runs - this patch's own convention is to mark a finished `task`
   ticket by overwriting its `Status:` line with `resolved` in place (see
