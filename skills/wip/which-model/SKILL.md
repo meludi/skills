@@ -1,8 +1,8 @@
 ---
 name: which-model
-description: "Recommend which model (and reasoning/effort level, where the provider has one) to use for a given task, from a bundled catalog covering Claude, OpenCode, ChatGPT and Gemini. Classifies the task by weight (heavy/light/trivial-batch) and purpose (doing the work vs reviewing it), then proposes a 1st-choice model + effort plus a fallback - only from subscriptions the user actually has, asked once and remembered locally. `review` mode switches to a review recommendation instead of a work one; flags pin weight class or cost/strength preference instead of inferring them; `refresh` mode re-verifies the bundled catalog against current official sources. Use when the user asks 'which model should I use for X', wants a model/effort recommendation before starting a task, or invokes /which-model directly."
+description: "Recommend which model (and reasoning/effort level, where the provider has one) to use for a given task, from a bundled catalog covering Claude, OpenCode, ChatGPT and Gemini. Classifies the task by weight (heavy/light/trivial-batch) and purpose (doing the work vs reviewing it), then proposes a 1st-choice model + effort plus a fallback - only from subscriptions the user actually has, asked once and remembered locally. `review` mode switches to a review recommendation instead of a work one; flags pin weight class or cost/strength preference instead of inferring them; `refresh` mode re-verifies the bundled catalog against current official sources; a directory argument (e.g. a wayfinder issues/ folder) automatically scans every open (not resolved/closed) ticket in it and reports a grouped table instead of a single recommendation. Use when the user asks 'which model should I use for X', wants a model/effort recommendation before starting a task, or invokes /which-model directly."
 user-invocable: true
-allowed-tools: Read Write Edit AskUserQuestion WebSearch
+allowed-tools: Read Write Edit Glob AskUserQuestion WebSearch
 ---
 
 # Which Model
@@ -23,6 +23,10 @@ folder. The catalog is a manually maintained snapshot; see its own
 - `/which-model refresh` - re-verify the bundled catalog against current
   official sources and propose updates. See "Refresh mode" below instead
   of continuing with the steps that follow.
+- `/which-model [flags] <directory>` - automatic, no separate command word:
+  if the argument resolves to a directory rather than a file, scan every
+  open ticket in it and report a grouped table. See "Batch-tickets mode"
+  below instead of continuing with the steps that follow.
 - `/which-model help` - read-only, no side effects. Print this list of
   modes plus the flag table below, and point to this skill's own
   `README.md` for full detail. Skip everything else in this file.
@@ -51,6 +55,8 @@ After the mode word (`review` or none, see "Modes"), the rest may carry
 flags (any order, `--` prefixed, see "Flags" below) plus the task
 description or a path. After stripping recognized flags from it:
 
+- If what's left looks like a path and a directory exists there, switch to
+  "Batch-tickets mode" below instead of continuing with steps 3-4.
 - If what's left looks like a path and a file exists there (e.g. a
   wayfinder ticket), `Read` it and use its content as the task
   description.
@@ -124,7 +130,49 @@ Keep the reply short: pick, fallback, one-line why. Point to
 `references/catalog.md` instead of dumping its tables if the user wants
 more detail.
 
-## Refresh mode (`/which-model refresh`)
+## Batch-tickets mode (directory argument)
+
+Triggered automatically when the parsed argument (after flags) is a path
+to a directory, not a file - no separate command word needed. Doesn't
+combine with `review` mode (a directory of open tickets isn't "work
+already done" to review - treat it as the default work-recommendation mode
+regardless of a `review` word preceding it, and say so). `--heavy`/
+`--light`/`--batch`/`--cheap`/`--critical` still apply, to every ticket in
+the run.
+
+1. `Glob` `**/*.md` under the directory.
+2. For each file, `Read` it and look for a `Status` field - a line
+   containing `Status:`, whether plain (`Status: resolved`) or wrapped in
+   markdown emphasis (`**Status:** resolved`) - don't match only a literal
+   line-start `Status:`, both forms are used across tickets (the
+   wayfinder/matt-pocock-skills-patch convention; `to-tickets`-generated
+   `Type: task` tickets commonly use the bold form). A file with neither a
+   `Status` field nor a `Type:` field isn't a ticket - skip it.
+3. Sort each remaining ticket into one of three buckets by its `Status`
+   value (case-insensitive):
+   - **Closed** - `resolved`, `done`, `closed`, `wontfix`. Drop entirely,
+     not shown in the report.
+   - **Needs a human, not a model** - `ready-for-human`, `needs-triage`,
+     `needs-info` (the `to-tickets` triage vocabulary). Keep in the
+     report, but skip classification/recommendation for it - a model
+     recommendation doesn't apply here.
+   - **Open, recommend normally** - everything else: `ready-for-agent`,
+     `claimed`, `blocked`, `parked`, or no `Status` field at all (a
+     wayfinder research/grilling/prototype ticket with no field yet
+     typically means "frontier", i.e. open).
+4. For each "open, recommend normally" ticket, classify and recommend
+   exactly as in steps 3-4 above, using the ticket file's own content as
+   the task description - best-effort, no interactive back-and-forth per
+   ticket. If a ticket is genuinely ambiguous, make the closest reasonable
+   call and note the uncertainty in that row instead of stopping to ask.
+5. Report one markdown table, rows grouped by primary model recommended
+   (same-model rows adjacent, not interleaved), with the "needs a human"
+   tickets from step 3 collected in their own group (no model column
+   value, just the status that routed them there) rather than mixed in or
+   silently dropped - columns: Model (+ effort) or "-" for that group,
+   Ticket (path or id + short title), one-line why. Mention a ticket's
+   fallback only if it differs from the rest of its group, not on every
+   row, so this stays scannable across many tickets.
 
 Fully automatic by default - don't ask the user anything before searching;
 only fall back to asking about a specific provider if its own search

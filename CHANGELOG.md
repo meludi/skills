@@ -4,6 +4,9 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- `which-model`: automatic batch-tickets mode when the argument is a directory (e.g. a wayfinder `issues/` folder) - scans every ticket, sorts each into closed (dropped), "needs a human, not a model" (`ready-for-human`/`needs-triage`/`needs-info`, kept in the report but not classified), or open (classified and recommended), and reports one table grouped by recommended model. `Status` field detection handles both the plain (`Status:`) and markdown-bold (`**Status:**`) forms seen across real tickets.
+
 ## [0.4.0] - 2026-10-07
 
 ### Added

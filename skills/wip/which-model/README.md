@@ -32,11 +32,13 @@ remembered after). Output is short: pick, fallback, one-line why.
 | `/which-model [flags] <task\|path>` or no command word | Work recommendation - which model should *do* the task. Default. |
 | `/which-model review [flags] <task\|path>` | Review recommendation - which model should *review* work already done, per the catalog's "Review" section (cross-model pairing or ranked fallback list, never the heavy/light/batch work lists). |
 | `/which-model refresh` | Re-verifies `references/catalog.md` against current official sources (fully automatic web search per provider; only asks about a provider whose search comes up empty), shows a before/after diff, and updates the catalog + "Last verified" date on confirmation. |
+| `/which-model [flags] <directory>` | Automatic (no separate command word) - a directory argument (e.g. a wayfinder `issues/` folder) scans every ticket that isn't resolved/closed, groups "needs a human, not a model" tickets (`ready-for-human`/`needs-triage`/`needs-info`) separately from ones it actually recommends for, and reports one grouped table instead of a single recommendation. |
 | `/which-model help` | Read-only. Lists these modes plus the flag table below, points here for full detail. |
 
-Argument: a task description, or a path to a file describing it (e.g. a
-wayfinder ticket) - read and used as the description. No argument at all:
-uses the task already under discussion in the conversation.
+Argument: a task description, a path to a file describing it (e.g. a
+wayfinder ticket) - read and used as the description - or a path to a
+directory, which switches to the batch-tickets row above. No argument at
+all: uses the task already under discussion in the conversation.
 
 ## Flags
 
