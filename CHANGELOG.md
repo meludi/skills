@@ -4,6 +4,8 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-10-07
+
 ### Added
 - `which-model` skill (`wip/`): recommends a model + effort/reasoning level for a task from a bundled catalog (`references/catalog.md`) covering Claude, OpenCode, ChatGPT and Gemini, each with a heavy and a light default pick, plus a cross-provider "Decision order" ranking (not per-subscription silos) with explicit rung-switch reasons, and a two-tier review policy (cross-model pairing for the common one-vendor+OpenCode case, a ranked fallback list otherwise, self-review as last resort). Four modes: default (work recommendation), `review` (review recommendation, same catalog branch regardless of the work's own weight class), `refresh` (re-verifies the catalog against current official sources via automatic web search per provider, asking the user only about a provider whose search comes up empty, then applies the diff on confirmation), and `help`. Only recommends from subscriptions the user has confirmed active (asked once, remembered in a git-ignored `state/subscriptions.local.md`), and accepts a task description or a path to a ticket file as its argument. Flags `--heavy`/`--light`/`--batch` and `--cheap`/`--critical` pin an axis instead of inferring it. Self-contained on purpose — no reference to any file outside the skill folder.
 - `--backlog` on `/matt-pocock-skills-patch audit`: restricts the scan to map-less efforts (ticket collections); without arguments the scan now also includes those efforts (previously required a `map.md`).
