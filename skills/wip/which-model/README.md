@@ -6,23 +6,23 @@ instructions.
 
 ## Why this exists
 
-Picking a model + effort level per task was ad hoc - easy to default to
+Picking a model per task was ad hoc - easy to default to
 "whatever I used last" instead of matching cost/strength to what the task
 actually needs. This skill turns a maintained price/role catalog into an
-actual per-task recommendation, and tracks which of the four subscriptions
-(Claude, OpenCode, ChatGPT, Gemini) are active so it never recommends a
-model you can't actually use.
+actual per-task recommendation, and tracks which subscriptions (Claude,
+OpenCode Go, OpenRouter) are active so it never recommends a model you
+can't actually use.
 
 ## What it does
 
-Classifies the task (heavy/light/trivial-batch weight, work vs. review),
-then picks a model + effort from `references/catalog.md` - restricted to
+Classifies the task (heavy/light/trivial-batch tier, work vs. review),
+then picks a model from `references/catalog.md` - restricted to
 providers listed as active in `state/subscriptions.local.md` (asked once,
 remembered after). Output is short: pick, fallback, one-line why.
 
 | Piece | Role |
 |---|---|
-| `references/catalog.md` | The bundled, manually maintained model catalog - Claude, OpenCode, ChatGPT, Gemini, each with a heavy and a light default pick. |
+| `references/catalog.md` | The bundled, manually maintained model catalog - Claude (Opus, Sonnet) and the OpenCode Go / OpenRouter flash models (GLM-5.3-Flash, DeepSeek V4.1 Flash), each with a tier role. |
 | `state/subscriptions.local.md` | Local, personal, git-ignored - which subscriptions are active. Created on first use. |
 
 ## Modes
@@ -30,7 +30,7 @@ remembered after). Output is short: pick, fallback, one-line why.
 | Command | Does |
 |---|---|
 | `/which-model [flags] <task\|path>` or no command word | Work recommendation - which model should *do* the task. Default. |
-| `/which-model review [flags] <task\|path>` | Review recommendation - which model should *review* work already done, per the catalog's "Review" section (cross-model pairing or ranked fallback list, never the heavy/light/batch work lists). |
+| `/which-model review [flags] <task\|path>` | Review recommendation - which model should *review* work already done, per the catalog's "Review" table (Sonnet work → Opus; flash work → Sonnet; Opus work → Opus self-review). |
 | `/which-model refresh` | Re-verifies `references/catalog.md` against current official sources (fully automatic web search per provider; only asks about a provider whose search comes up empty), shows a before/after diff, and updates the catalog + "Last verified" date on confirmation. |
 | `/which-model [flags] <directory>` | Automatic (no separate command word) - a directory argument (e.g. a wayfinder `issues/` folder) scans every ticket that isn't resolved/closed, groups "needs a human, not a model" tickets (`ready-for-human`/`needs-triage`/`needs-info`) separately from ones it actually recommends for, and reports one grouped table instead of a single recommendation. |
 | `/which-model help` | Read-only. Lists these modes plus the flag table below, points here for full detail. |
@@ -48,22 +48,16 @@ default mode.
 
 | Flag | Axis | Effect |
 |---|---|---|
-| `--heavy` | weight class (work) | Pin weight class to heavy. No-op in `review` mode. |
-| `--light` | weight class (work) | Pin weight class to light. No-op in `review` mode. |
-| `--batch` | weight class (work) | Pin weight class to batch/trivial. No-op in `review` mode. |
-| `--cheap` | rung within the list | Force the cheapest rung still valid for the applicable list. |
-| `--critical` | rung within the list | Force rank 1 of the applicable list, even if the task description would otherwise justify dropping a rung. |
+| `--heavy` | tier (work) | Pin the tier to heavy. No-op in `review` mode. |
+| `--light` | tier (work) | Pin the tier to light. No-op in `review` mode. |
+| `--batch` | tier (work) | Pin the tier to batch/trivial. No-op in `review` mode. |
 
 ### Interactions
 
 | Combination | Result |
 |---|---|
 | `--heavy` / `--light` / `--batch` together | Invalid - at most one; the skill asks instead of guessing. |
-| `--cheap` + `--critical` | Invalid - opposite directions; the skill asks instead of guessing. |
-| `review` mode + `--heavy`/`--light`/`--batch` | Accepted but ignored - review never uses the work lists. |
-| `--heavy --critical` | **Not** the same as `--heavy` alone - only coincide when the task description itself gives no reason to drop a rung; `--critical` additionally suppresses a drop the description would otherwise justify. |
-| `review --critical` | Equivalent to `review` alone - review's default already picks the strongest rule-valid rung, there's no description-inferred downgrade to suppress. Still valid input, not an error. |
-| `review --cheap` | Picks the cheapest reviewer rung that rule 2 ("review at least as strong as the work model") still allows. |
+| `review` mode + `--heavy`/`--light`/`--batch` | Accepted but ignored - review never uses the work tiers. |
 
 ## Install
 
