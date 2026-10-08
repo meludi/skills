@@ -4,6 +4,11 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-10-08
+
+### Changed
+- `which-model`: updated catalog to the current OpenCode palette — removed Claude (Opus/Sonnet), added Ling 3.0 Flash, DeepSeek V4 Pro, and Mimo V2.6 Flash; review rules, decision order, pricing, and τ-bench figures updated to match.
+
 ### Added
 - `which-model`: automatic batch-tickets mode when the argument is a directory (e.g. a wayfinder `issues/` folder) - scans every ticket, sorts each into closed (dropped), "needs a human, not a model" (`ready-for-human`/`needs-triage`/`needs-info`, kept in the report but not classified), or open (classified and recommended), and reports one table grouped by recommended model. `Status` field detection handles both the plain (`Status:`) and markdown-bold (`**Status:**`) forms seen across real tickets.
 

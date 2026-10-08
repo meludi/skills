@@ -1,6 +1,6 @@
 ---
 name: which-model
-description: "Recommend which model to use for a given task, from a bundled catalog covering Claude (Opus, Sonnet) and the OpenCode Go / OpenRouter flash models (GLM-5.3-Flash, DeepSeek V4.1 Flash). Classifies the task by tier (heavy/light/trivial-batch) and purpose (doing the work vs reviewing it), then proposes a 1st-choice model plus a fallback - only from subscriptions the user actually has, asked once and remembered locally. `review` mode switches to a review recommendation instead of a work one; `--heavy`/`--light`/`--batch` pin the tier instead of inferring it; `refresh` mode re-verifies the bundled catalog against current official sources; a directory argument (e.g. a wayfinder issues/ folder) automatically scans every open (not resolved/closed) ticket in it and reports a grouped table instead of a single recommendation. Use when the user asks 'which model should I use for X', wants a model recommendation before starting a task, or invokes /which-model directly."
+description: "Recommend which model to use for a given task, from a bundled catalog mirroring the curated OpenCode palette (OpenRouter: GLM 5.3 Flash, DeepSeek V4.1 Flash, Ling 3.0 Flash, DeepSeek V4 Pro; OpenCode Go adds Mimo V2.6 Flash and a free preview pair). Classifies the task by tier (heavy/light/trivial-batch) and purpose (doing the work vs reviewing it), then proposes a 1st-choice model plus a fallback - only from providers the user actually has, asked once and remembered locally. `review` mode switches to a review recommendation instead of a work one; `--heavy`/`--light`/`--batch` pin the tier instead of inferring it; `refresh` mode re-verifies the bundled catalog against current official sources; a directory argument (e.g. a wayfinder issues/ folder) automatically scans every open (not resolved/closed) ticket in it and reports a grouped table instead of a single recommendation. Use when the user asks 'which model should I use for X', wants a model recommendation before starting a task, or invokes /which-model directly."
 user-invocable: true
 allowed-tools: Read Write Edit Glob AskUserQuestion WebSearch
 ---
@@ -37,7 +37,7 @@ Read `state/subscriptions.local.md` (path relative to this skill's own
 folder, i.e. next to this `SKILL.md`).
 
 - **Missing** (first use): ask which of these are currently active -
-  Claude, OpenCode Go, OpenRouter - via `AskUserQuestion`
+  OpenCode Go, OpenRouter - via `AskUserQuestion`
   (`multiSelect: true`). Write the answer to `state/subscriptions.local.md`
   as a simple list, one per line. This file is local, personal state - it
   is not part of the distributable skill content; make sure it's
@@ -93,35 +93,35 @@ guess):
   output - pinned directly by the mode word if `review` was given. Per the
   catalog's rules 2+3, a review never uses a weaker model than the one
   that did the work, and prefers a different model than the one that did
-  the work - except at the Opus tier, where self-review is the only valid
+  the work - except at the Mimo tier, where self-review is the only valid
   option (see the catalog's "Review" table).
 
 ## 4. Recommend
 
 **Default mode (doing the work)**: from `references/catalog.md`,
 "Decision order", take the model directly mapped to the task's tier -
-heavy → Claude Opus 5.5; light → GLM-5.3-Flash or DeepSeek V4.1 Flash
-(escalate to Claude Sonnet 5 only if the task has a real quality bar, or
-flash output keeps needing rework); batch → either flash. The primary pick
-is that model; the fallback is the next model up the tiers (light/batch →
-Sonnet, heavy → Opus, i.e. no fallback within the palette) if the primary's
-subscription is inactive. There is no cheaper-swap step: with one model per
-role, dropping to a lower tier is not a thing here, so don't do it by
-default.
-
-The two flashes are interchangeable and reachable through either OpenCode
-Go or OpenRouter - name the path you actually pay for.
+batch → Ling 3.0 Flash (OpenRouter) or the free preview pair (Go); light →
+GLM 5.3 Flash on either path (swap to DeepSeek V4.1 Flash for long
+cache-warm sessions on OpenRouter or Go off-peak windows, per the light
+swap rule); heavy → DeepSeek V4 Pro (OpenRouter) or Mimo V2.6 Flash (Go).
+The primary pick is that model; the fallback is the same role on the other
+path (batch: GLM 5.3 Flash; heavy: the other provider's heavy model) if the
+primary's provider is inactive. There is no cheaper-swap step: with one
+model per role, dropping to a lower tier is not a thing here, so don't do
+it by default.
 
 **`review` mode**: from the catalog's "Review" table, pick the reviewer for
-the model that did the work - Sonnet work → Opus; flash work → Sonnet
-(Opus for high-stakes); **Opus work → Opus self-review** (nothing in the
-palette is at/above Opus and a different model, so self-review is the only
-rule-2-valid option, not a last resort).
+the model that did the work - GLM/Ling work → the heavy-tier pick
+(DeepSeek V4 Pro or Mimo V2.6 Flash, whichever path is active); DeepSeek
+V4.1 Flash work → heavy-tier pick; **DeepSeek V4 Pro work → Mimo V2.6
+Flash (Go), self-review without Go**; **Mimo work → Mimo self-review**
+(nothing in the palette is at/above Mimo and a different model, so
+self-review is the only rule-2-valid option, not a last resort).
 
 - Primary pick: provider + model (omit an effort/reasoning variant - none
-  of the four models exposes one).
-- Fallback: the next model up the strength order from the primary, if the
-  primary's subscription is inactive.
+  of the models here exposes one).
+- Fallback: the same role on the other provider's path, if the primary's
+  provider is inactive.
 - A one-line "why" when the pick isn't the obvious default - name the actual
   reason (a flag, an escalation, a high-stakes override), not a restatement
   of the whole catalog entry.
@@ -179,14 +179,14 @@ Fully automatic by default - don't ask the user anything before searching;
 only fall back to asking about a specific provider if its own search
 genuinely comes up empty.
 
-1. For each provider section in `references/catalog.md` ("Claude
-   (Anthropic)", "Flash models (OpenCode Go / OpenRouter)"), run
-   `WebSearch` restricted to that provider's official sources and look for
+1. For each vendor section in `references/catalog.md` ("OpenRouter
+   (per-token)", "OpenCode Go (subscription)"), run
+   `WebSearch` restricted to that vendor's official sources and look for
    its current model names and per-1M-token pricing:
-   - Claude: `anthropic.com`, `claude.com`, `docs.claude.com`
-   - Flash models: the live OpenRouter model list
+   - OpenRouter: the live model list
      (`openrouter.ai/api/v1/models` — the authoritative per-token prices)
-     and `opencode.ai` (the Go bundle)
+     and the benchmarks endpoint (`openrouter.ai/api/v1/benchmarks`)
+   - OpenCode Go: `opencode.ai` (the Go bundle)
 2. Compare each result to that provider's current table. If a provider's
    search comes back empty, contradictory, or backed only by third-party
    SEO-style pages with no official source - mark it **unverified** rather

@@ -3,34 +3,40 @@
 Self-contained snapshot, not live data. Model names and prices move fast —
 re-verify before a high-stakes or expensive call. Last verified 2026-10-08.
 
-Two vendors, four models — nothing else is in scope for this skill:
+Two vendors, six models — nothing else is in scope for this skill. The
+palette mirrors the curated lists in `opencode/opencode.json`:
 
-- **Claude** (Anthropic) — direct subscription. `Opus 5.5`, `Sonnet 5`.
-- **OpenCode Go / OpenRouter** — the two flash models, reachable either
-  through the OpenCode Go flat-rate bundle or billed per token against your
-  own OpenRouter credits (the `openrouter-meludi` provider in
-  `opencode/opencode.json`). `GLM-5.3-Flash`, `DeepSeek V4.1 Flash`.
+- **OpenRouter** (per-token; the `openrouter-meludi` provider) —
+  `GLM 5.3 Flash`, `DeepSeek V4.1 Flash`, `Ling 3.0 Flash`,
+  `DeepSeek V4 Pro`.
+- **OpenCode Go** (flat-rate bundle) — the same `GLM 5.3 Flash` and
+  `DeepSeek V4.1 Flash`, plus `Mimo V2.6 Flash` and the free preview pair
+  (`Step 5 Preview Free`, `Longcat 2.5 Preview Free`, time-limited).
 
-The two access paths to a flash model are **one entry each, not a ranked
-pair** — pick whichever path you already pay for. Prices below are the
-direct-OpenRouter per-token rates; the Go bundle's flat rate is close to
-them, so the choice is about billing, not cost per call.
+A model reachable through both paths is **one entry, not a ranked pair** —
+pick whichever path you already pay for (Go budget windows vs. OpenRouter
+credits). τ-bench figures are measured (OpenRouter benchmarks API,
+2026-10-08, n ≈ 50 per model).
 
 ## Decision order (doing the work)
 
 One model per role — a direct mapping, not a ranked list to walk.
 
-| Tier | Model | Notes |
-|---|---|---|
-| Heavy | Claude Opus 5.5 | Architecture, hard/risky bugs, work that has to land right the first time. The only heavy-tier model in the palette. |
-| Light | GLM-5.3-Flash or DeepSeek V4.1 Flash | The everyday driver. The two flashes are interchangeable — pick either (DeepSeek is marginally cheaper). |
-| Light, escalated | Claude Sonnet 5 | Step up from the flashes when the task has a real quality bar, or flash output keeps needing rework. |
-| Batch/trivial | GLM-5.3-Flash or DeepSeek V4.1 Flash | Mechanical edits — renames, formatting, one-liners, especially in volume. Same models as light. |
+| Tier | OpenRouter | OpenCode Go | τ-bench | Notes |
+|---|---|---|---|---|
+| Batch/trivial | Ling 3.0 Flash | free preview pair | 68.7 % | Mechanical edits — renames, formatting, one-liners, especially in volume. |
+| Light (default) | GLM 5.3 Flash | GLM 5.3 Flash | 70.0 % | The everyday driver and coding workhorse; also the configured OpenCode default and coding subagent. |
+| Heavy / quality | DeepSeek V4 Pro | Mimo V2.6 Flash | 76.4 % / 79.3 % | Architecture, hard/risky bugs, work that has to land right the first time; also the reviewer for light work. |
 
-Light and batch deliberately share the same two models: for this palette the
-cheap tier *is* the everyday light driver, so there is no separate cheaper
-batch model to drop to. The tier only changes the bar for escalating to
-Sonnet (light) or for accepting the cheapest available (batch).
+There is no cheaper-swap step: dropping below the batch tier is not a thing
+here, so don't do it by default.
+
+**Light swap rule:** for long, cache-warm sessions (OpenRouter — DeepSeek's
+2 % cache rate beats GLM's once cache reads pile up) or Go off-peak windows
+(half price; off-peak = 01:00–04:00 and 06:00–10:00 UTC, Mo–Fr, so daytime
+Central Europe is mostly peak), swap GLM for DeepSeek V4.1 Flash
+(τ 76.2 %). Cold prompts or Go peak hours → GLM is cheaper and the default
+stands.
 
 ## Review (any tier)
 
@@ -39,13 +45,15 @@ did the work, and prefer a *different* model than the one that did it.
 
 | Work done with | Review with | Why |
 |---|---|---|
-| Claude Opus 5.5 | Claude Opus 5.5 | Self-review — nothing in the palette is at or above Opus *and* a different model, so Opus is the only rule-2-valid reviewer. |
-| Claude Sonnet 5 | Claude Opus 5.5 | Different model, stronger. Both rules satisfied. |
-| GLM-5.3-Flash / DeepSeek V4.1 Flash | Claude Sonnet 5 | Different model, stronger than either flash; use Opus instead for high-stakes work. |
+| GLM 5.3 Flash / Ling 3.0 Flash | Heavy-tier pick | Different, stronger (76.4 % / 79.3 % vs 70.0 % / 68.7 %). |
+| DeepSeek V4.1 Flash | Heavy-tier pick | Different, stronger — marginal on OpenRouter (76.4 % vs 76.2 %), clear on Go (79.3 %). |
+| DeepSeek V4 Pro | Mimo V2.6 Flash (Go) | Stronger (79.3 % vs 76.4 %) and different. Without an active Go subscription: self-review. |
+| Mimo V2.6 Flash | Mimo V2.6 Flash | Strongest model in the palette — nothing is at or above it *and* different, so self-review is the only rule-2-valid option, the deliberate default. |
+| Free preview models | Heavy-tier pick | Treat as light work. |
 
 Self-review (the same model marking its own work) is rule-3-violating but
-rule-2-valid, and at the Opus tier it is the *only* valid option — not a
-last resort here, the deliberate default.
+rule-2-valid; at the Mimo tier it is the only valid option — not a last
+resort here, the deliberate default.
 
 ## The three rules
 
@@ -55,31 +63,34 @@ last resort here, the deliberate default.
    weaker model than the one that did the work.
 3. **Prefer a different model for review than the one that did the work** —
    catches blind spots a model has about its own output. When no
-   different model at or above the work model's strength exists (Opus),
+   different model at or above the work model's strength exists (Mimo),
    self-review is the only valid option.
 
-## Claude (Anthropic)
-
-| Model | Role | Cost/turn | Notes |
-|---|---|---|---|
-| Opus 5.5 | heavy — only heavy pick | ≈ $0.088 | Fixed reasoning depth, no effort knob. Up to 1M context. |
-| Sonnet 5 | light — escalation pick | ≈ $0.048 | Fixed reasoning depth, no effort knob. |
+## OpenRouter (per-token)
 
 Cost/turn = 10k new input + 40k cache-read + 2k output, from the same
-pricing snapshot as the flash rows below.
+pricing snapshot as the Go rows below.
 
-## Flash models (OpenCode Go / OpenRouter)
+| Model | in $ | out $ | cache $ | Cost/turn | Notes |
+|---|---|---|---|---|---|
+| Ling 3.0 Flash | 0.021 | 0.063 | 0.0042 | ≈ $0.0005 | Batch tier. Only one healthy provider — availability risk. 262k context. |
+| GLM 5.3 Flash | 0.15 | 0.50 | 0.03 | ≈ $0.0037 | Light default. 1M context. |
+| DeepSeek V4.1 Flash | 0.30 | 1.20 | 0.006 | ≈ $0.0056 | Light swap-in for warm-cache sessions. 1M context. |
+| DeepSeek V4 Pro | 0.287 | 0.575 | 0.024 | ≈ $0.0050 | Heavy tier. 1M context. |
 
-| Model | Vendor | Role | Cost/turn | Notes |
-|---|---|---|---|---|
-| GLM-5.3-Flash | Zhipu AI | light default / batch | ≈ $0.0037 | Interchangeable with DeepSeek V4.1 Flash. |
-| DeepSeek V4.1 Flash | DeepSeek | light default / batch | ≈ $0.0028 | Marginally cheaper; 1M context. |
+## OpenCode Go (subscription)
 
-Both are registered under the custom provider `openrouter-meludi` in
-`opencode/opencode.json` (modelIDs `z-ai/glm-5.3-flash` and
-`deepseek/deepseek-v4.1-flash`), and are also available through the
-`opencode-go` subscription. No other model from either catalog is in scope
-for this skill.
+Fixed monthly plan ($10 Go / $40 Go Plus); each model draws down a monthly
+budget, split 5 h = 20 %, week = 50 %, month = 100 %. An empty budget
+blocks the model — or falls back to paid balance if "Use balance" is on in
+the Console. Go peak/off-peak applies only to the DeepSeek-V4 family.
+
+| Model | in $ | out $ | cache $ | Budget | Cost/turn | Notes |
+|---|---|---|---|---|---|---|
+| free preview pair (`step-5`, `longcat`) | 0 | 0 | – | unlimited (time-limited) | ≈ $0 | Batch tier on Go; no benchmarks measured. |
+| Mimo V2.6 Flash | 0.14 | 0.28 | 0.0028 | $60 | ≈ $0.0021 | Heavy tier on Go; strongest τ-bench in the palette. |
+| GLM 5.3 Flash | 0.15 | 0.50 | 0.03 | $60 | ≈ $0.0037 | Light default. |
+| DeepSeek V4.1 Flash | 0.15 / 0.30 (off-peak / peak) | 0.60 / 1.20 | 0.003 / 0.006 | $60 | ≈ $0.0028 / $0.0056 | Peak = 01:00–04:00 and 06:00–10:00 UTC, Mo–Fr; everything else (incl. weekends) is off-peak. |
 
 ## Glossary
 
@@ -91,15 +102,16 @@ for this skill.
   Lower price here is good.
 - **Effort / reasoning variant** (`low`/`high`/`max`, or a per-provider
   equivalent) — how much the model reasons before answering. None of the
-  four models here exposes this knob; omit the field.
+  models here exposes this knob; omit the field.
 - **Tier / weight class** — heavy vs light vs batch, see "The three rules".
 
 ## Caveats
 
-- Prices and model names shift fast across both vendors; this is a manually
-  maintained snapshot, not a live feed.
-- Role labels are derived from price and positioning, not measured
-  benchmarks.
-- The flash models are only useful if your setup actually reaches OpenCode
-  Go or OpenRouter — check that both `opencode-go` and `openrouter-meludi`
-  are configured/authenticated before relying on a light or batch pick.
+- Prices and model names shift fast; this is a manually maintained
+  snapshot, not a live feed. τ-bench sample is small (n ≈ 50).
+- Ling 3.0 Flash has only one healthy provider on OpenRouter — if its
+  routing is down, fall back to GLM for batch work.
+- Role labels come from measured τ-bench plus price, not positioning.
+- The OpenRouter and Go picks only work if the matching provider is
+  configured/authenticated in OpenCode (`openrouter-meludi`,
+  `opencode-go`) — check that before relying on either path.
