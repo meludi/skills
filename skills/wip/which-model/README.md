@@ -32,6 +32,7 @@ remembered after). Output is short: pick, fallback, one-line why.
 | `/which-model [flags] <task\|path>` or no command word | Work recommendation - which model should *do* the task. Default. |
 | `/which-model review [flags] <task\|path>` | Review recommendation - which model should *review* work already done, per the catalog's "Review" table (light/batch work → heavy pick; DeepSeek V4 Pro work → Mimo V2.6 Flash; Mimo work → the subscription flagship when a subscription path is active, otherwise self-review; Opus/Astra work → the other flagship when both subscriptions are active, otherwise self-review). |
 | `/which-model refresh` | Re-verifies `references/catalog.md` against current official sources (fully automatic web search per provider; only asks about a provider whose search comes up empty), shows a before/after diff, and updates the catalog + "Last verified" date on confirmation. |
+| `/which-model subscriptions` | Asks which providers are currently active and replaces the saved provider list in `state/subscriptions.local.md`. |
 | `/which-model [flags] <directory>` | Automatic (no separate command word) - a directory argument (e.g. a wayfinder `issues/` folder) scans every ticket that isn't resolved/closed, groups "needs a human, not a model" tickets (`ready-for-human`/`needs-triage`/`needs-info`) separately from ones it actually recommends for, and reports one grouped table instead of a single recommendation. |
 | `/which-model help` | Read-only. Lists these modes plus the flag table below, points here for full detail. |
 
@@ -79,6 +80,8 @@ npx skills@1.7.0 update -g -y which-model
 |---|---|
 | After install | Nothing required - first `/which-model` invocation asks for active subscriptions itself. |
 | After `npx skills update` | Nothing required unless the update changed the catalog in a way that invalidates your stored subscriptions (it won't on its own) - `state/subscriptions.local.md` isn't part of the versioned skill content and survives an update untouched. |
+
+Use `/which-model subscriptions` whenever your active providers change; this updates the local list that controls eligible recommendations.
 
 ## Prerequisites
 

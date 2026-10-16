@@ -23,6 +23,9 @@ folder. The catalog is a manually maintained snapshot; see its own
 - `/which-model refresh` - re-verify the bundled catalog against current
   official sources and propose updates. See "Refresh mode" below instead
   of continuing with the steps that follow.
+- `/which-model subscriptions` - replace the saved active-provider list.
+  See "Subscription management" below instead of continuing with the
+  steps that follow.
 - `/which-model [flags] <directory>` - automatic, no separate command word:
   if the argument resolves to a directory rather than a file, scan every
   open ticket in it and report a grouped table. See "Batch-tickets mode"
@@ -49,6 +52,10 @@ folder, i.e. next to this `SKILL.md`).
   canceled X", "I now also have Y"), update the file and continue.
 
 Only ever recommend models whose subscription is listed as active.
+
+### Subscription management
+
+When the command is exactly `/which-model subscriptions`, ask which providers are currently active - OpenCode Go, OpenRouter, Claude (Anthropic), and ChatGPT (OpenAI) - using a multi-select question. Replace `state/subscriptions.local.md` with the selected providers, one per line; an empty selection means no active providers and should leave the file empty. Confirm the saved list briefly. Do not continue into task parsing or make a model recommendation.
 
 ## 2. Parse the argument
 

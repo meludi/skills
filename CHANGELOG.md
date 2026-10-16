@@ -5,6 +5,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 ## [Unreleased]
 
 ### Added
+- `which-model`: added `/which-model subscriptions` to replace the locally saved active-provider list after subscriptions change.
 - `which-model`: Claude (Anthropic subscription) re-added to the catalog as a third selectable path — Opus 5.5 for heavy work and as reviewer for everything when the subscription is active, Sonnet 5 as light escalation (and light/batch cover only when Claude is the only active path). Path precedence made explicit: light/batch stay on the measured flash models even with Claude active, so the 5-h Claude quota is reserved for heavy work and reviews. Claude rows are positioning-based (no τ-bench measured) and flagged for re-verification in refresh mode; subscription question and refresh vendor list extended accordingly.
 - `which-model`: ChatGPT (OpenAI subscription) added as a fourth selectable path — GPT-6 Astra for heavy work and as reviewer when ChatGPT is active and Claude is not, GPT-6 Luna as light/batch cover only when ChatGPT is the only active path; Opus/Astra cross-review when both subscriptions are active. Rows carried over from the 2026-10-07 snapshot (verified against openai.com / developers.openai.com at the time), positioning-based and flagged for re-verification in refresh mode.
 
