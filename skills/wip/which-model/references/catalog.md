@@ -3,9 +3,9 @@
 Self-contained snapshot, not live data. Model names and prices move fast —
 re-verify before a high-stakes or expensive call. Last verified 2026-10-08.
 
-Three vendors, eight models — nothing else is in scope for this skill. The
+Four vendors, ten models — nothing else is in scope for this skill. The
 palette mirrors the curated lists in `opencode/opencode.json` plus the
-Anthropic subscription:
+Anthropic and OpenAI subscriptions:
 
 - **OpenRouter** (per-token; the `openrouter-meludi` provider) —
   `GLM 5.3 Flash`, `DeepSeek V4.1 Flash`, `Ling 3.0 Flash`,
@@ -15,6 +15,8 @@ Anthropic subscription:
   (`Step 5 Preview Free`, `Longcat 2.5 Preview Free`, time-limited).
 - **Claude** (Anthropic subscription, flat-rate) — `Opus 5.5` and
   `Sonnet 5`.
+- **ChatGPT** (OpenAI subscription, flat-rate) — `GPT-6 Astra` and
+  `GPT-6 Luna`.
 
 A model reachable through both paths is **one entry, not a ranked pair** —
 pick whichever path you already pay for (Go budget windows vs. OpenRouter
@@ -25,17 +27,19 @@ credits). τ-bench figures are measured (OpenRouter benchmarks API,
 
 One model per role — a direct mapping, not a ranked list to walk.
 
-| Tier | OpenRouter | OpenCode Go | Claude (sub) | τ-bench | Notes |
-|---|---|---|---|---|---|
-| Batch/trivial | Ling 3.0 Flash | free preview pair | – | 68.7 % | Mechanical edits — renames, formatting, one-liners, especially in volume. Sonnet 5 on the Claude path only if it is the *only* active path. |
-| Light (default) | GLM 5.3 Flash | GLM 5.3 Flash | – | 70.0 % | The everyday driver and coding workhorse; also the configured OpenCode default and coding subagent. Sonnet 5 only if the Claude subscription is the only active path. |
-| Heavy / quality | DeepSeek V4 Pro | Mimo V2.6 Flash | Opus 5.5 | 76.4 % / 79.3 % / unmeasured | Architecture, hard/risky bugs, work that has to land right the first time; also the reviewer for light work. Opus preferred when the Claude subscription is active. |
+| Tier | OpenRouter | OpenCode Go | Claude (sub) | ChatGPT (sub) | τ-bench | Notes |
+|---|---|---|---|---|---|---|
+| Batch/trivial | Ling 3.0 Flash | free preview pair | – | – | 68.7 % | Mechanical edits — renames, formatting, one-liners, especially in volume. Sonnet 5 / GPT-6 Luna on a subscription path only if it is the *only* active path. |
+| Light (default) | GLM 5.3 Flash | GLM 5.3 Flash | – | – | 70.0 % | The everyday driver and coding workhorse; also the configured OpenCode default and coding subagent. Sonnet 5 / GPT-6 Luna only if their subscription is the only active path. |
+| Heavy / quality | DeepSeek V4 Pro | Mimo V2.6 Flash | Opus 5.5 | GPT-6 Astra | 76.4 % / 79.3 % / unmeasured | Architecture, hard/risky bugs, work that has to land right the first time; also the reviewer for light work. Opus preferred when Claude is active, Astra when ChatGPT is active and Claude is not. |
 
-**Path precedence:** an active Claude subscription does *not* move light or
-batch work to Claude — those stay on the measured flash models, so the
-5-h-window Claude quota is spent where it counts. Opus 5.5 takes heavy
-(and review) whenever Claude is active. Only when the Claude subscription
-is the *only* active path does Sonnet 5 cover light and batch.
+**Path precedence:** active flat-rate subscriptions do *not* move light or
+batch work to Claude/ChatGPT — those stay on the measured flash models, so
+the 5-h-window quota is spent where it counts. On the subscription paths
+the strongest model takes heavy (and review): Opus 5.5 when Claude is
+active, GPT-6 Astra when ChatGPT is active and Claude is not. Only when a
+subscription is the *only* active path does its lighter model (Sonnet 5,
+GPT-6 Luna) cover light and batch.
 
 There is no cheaper-swap step: dropping below the batch tier is not a thing
 here, so don't do it by default.
@@ -54,14 +58,16 @@ did the work, and prefer a *different* model than the one that did it.
 
 | Work done with | Review with | Why |
 |---|---|---|
-| GLM 5.3 Flash / Ling 3.0 Flash | Heavy-tier pick | Different, stronger (76.4 % / 79.3 % vs 70.0 % / 68.7 %). Opus 5.5 instead when the Claude subscription is active. |
-| DeepSeek V4.1 Flash | Heavy-tier pick | Different, stronger — marginal on OpenRouter (76.4 % vs 76.2 %), clear on Go (79.3 %). Opus 5.5 instead when the Claude subscription is active. |
-| DeepSeek V4 Pro | Mimo V2.6 Flash (Go) | Stronger (79.3 % vs 76.4 %) and different. Without an active Go subscription: self-review. Opus 5.5 when the Claude subscription is active. |
-| Mimo V2.6 Flash | Opus 5.5 (Claude sub) | With Claude active: different and the strongest model in the palette (positioning-based — no τ-bench measured). Without it: nothing is at or above Mimo *and* different, so self-review is the only rule-2-valid option, the deliberate default. |
+| GLM 5.3 Flash / Ling 3.0 Flash | Heavy-tier pick | Different, stronger (76.4 % / 79.3 % vs 70.0 % / 68.7 %). On a subscription path: that path's flagship (Opus 5.5, or GPT-6 Astra when only ChatGPT is active). |
+| DeepSeek V4.1 Flash | Heavy-tier pick | Different, stronger — marginal on OpenRouter (76.4 % vs 76.2 %), clear on Go (79.3 %). Same flagship rule. |
+| DeepSeek V4 Pro | Mimo V2.6 Flash (Go) | Stronger (79.3 % vs 76.4 %) and different. Without an active Go subscription: self-review. Subscription path: its flagship (Opus 5.5 / GPT-6 Astra). |
+| Mimo V2.6 Flash | Opus 5.5 / GPT-6 Astra (subscription paths) | On a subscription path: a different model positioned at flagship strength (unmeasured). Without any subscription path: nothing is at or above Mimo *and* different, so self-review is the only rule-2-valid option, the deliberate default. |
+| Opus 5.5 (Claude) | GPT-6 Astra (ChatGPT) | Different flagship — cross-review when both subscriptions are active; otherwise self-review. |
+| GPT-6 Astra (ChatGPT) | Opus 5.5 (Claude) | Different flagship — cross-review when both subscriptions are active; otherwise self-review. |
 | Free preview models | Heavy-tier pick | Treat as light work. |
 
 Self-review (the same model marking its own work) is rule-3-violating but
-rule-2-valid; at the Mimo tier without an active Claude subscription it is
+rule-2-valid; at the Mimo tier without any active subscription path it is
 the only valid option — not a last resort here, the deliberate default.
 
 ## The three rules
@@ -73,7 +79,7 @@ the only valid option — not a last resort here, the deliberate default.
 3. **Prefer a different model for review than the one that did the work** —
    catches blind spots a model has about its own output. When no
    different model at or above the work model's strength exists (Mimo,
-   without an active Claude subscription), self-review is the only valid
+   without any active subscription path), self-review is the only valid
    option.
 
 ## OpenRouter (per-token)
@@ -115,6 +121,19 @@ Cost/turn = 10k new input + 40k cache-read + 2k output, API pricing.
 | Opus 5.5 | heavy — Claude path | ≈ $0.088 | Fixed reasoning depth, no effort knob. Up to 1M context. Role positioning-based — no τ-bench measured for Claude in this snapshot. |
 | Sonnet 5 | light escalation; light/batch cover when Claude is the only active path | ≈ $0.048 | Fixed reasoning depth, no effort knob. |
 
+## ChatGPT (OpenAI subscription)
+
+Flat-rate (ChatGPT Plus / Pro). Within the subscription, a call's cost is
+quota — usage windows — not money. The prices below are the API rates:
+the fallback billing path and the honest "expensive" benchmark.
+
+Cost/turn = 10k new input + 40k cache-read + 2k output, API pricing.
+
+| Model | Role | Cost/turn | Notes |
+|---|---|---|---|
+| GPT-6 Astra | heavy — ChatGPT path | ≈ $0.24 | Flagship, top reasoning. Role positioning-based — no τ-bench measured for OpenAI rows in this snapshot. |
+| GPT-6 Luna | light/batch cover when ChatGPT is the only active path | ≈ $0.006 | No cached-input rate published — computed at the input rate. |
+
 ## Glossary
 
 - **Token** — unit of billing, roughly 4 characters.
@@ -135,11 +154,13 @@ Cost/turn = 10k new input + 40k cache-read + 2k output, API pricing.
 - Ling 3.0 Flash has only one healthy provider on OpenRouter — if its
   routing is down, fall back to GLM for batch work.
 - Role labels come from measured τ-bench plus price, not positioning —
-  except the Claude rows: Opus/Sonnet are carried over from the 2026-10-08
-  snapshot and positioned by price/strength only, no τ-bench measured.
-  Re-verify (refresh mode, anthropic.com) before a high-stakes call.
+  except the subscription-path rows: Claude (Opus/Sonnet) and ChatGPT
+  (Astra/Luna) are carried over from earlier snapshots (2026-10-07/08,
+  OpenAI rows verified against openai.com / developers.openai.com) and
+  positioned by price/strength only, no τ-bench measured. Re-verify
+  (refresh mode, anthropic.com / openai.com) before a high-stakes call.
 - The OpenRouter and Go picks only work if the matching provider is
   configured/authenticated in OpenCode (`openrouter-meludi`,
-  `opencode-go`); the Claude picks only work if the Anthropic subscription
-  is listed as active in `state/subscriptions.local.md` — check before
-  relying on any path.
+  `opencode-go`); the Claude and ChatGPT picks only work if the
+  Anthropic/OpenAI subscription is listed as active in
+  `state/subscriptions.local.md` — check before relying on any path.

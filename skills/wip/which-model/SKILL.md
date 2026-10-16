@@ -1,6 +1,6 @@
 ---
 name: which-model
-description: "Recommend which model to use for a given task, from a bundled catalog mirroring the curated OpenCode palette (OpenRouter: GLM 5.3 Flash, DeepSeek V4.1 Flash, Ling 3.0 Flash, DeepSeek V4 Pro; OpenCode Go adds Mimo V2.6 Flash and a free preview pair; an active Claude/Anthropic subscription adds Opus 5.5 for heavy work and review, Sonnet 5 as escalation). Classifies the task by tier (heavy/light/trivial-batch) and purpose (doing the work vs reviewing it), then proposes a 1st-choice model plus a fallback - only from providers the user actually has, asked once and remembered locally. `review` mode switches to a review recommendation instead of a work one; `--heavy`/`--light`/`--batch` pin the tier instead of inferring it; `refresh` mode re-verifies the bundled catalog against current official sources; a directory argument (e.g. a wayfinder issues/ folder) automatically scans every open (not resolved/closed) ticket in it and reports a grouped table instead of a single recommendation. Use when the user asks 'which model should I use for X', wants a model recommendation before starting a task, or invokes /which-model directly."
+description: "Recommend which model to use for a given task, from a bundled catalog mirroring the curated OpenCode palette (OpenRouter: GLM 5.3 Flash, DeepSeek V4.1 Flash, Ling 3.0 Flash, DeepSeek V4 Pro; OpenCode Go adds Mimo V2.6 Flash and a free preview pair; an active Claude/Anthropic subscription adds Opus 5.5 for heavy work and review, Sonnet 5 as escalation; an active ChatGPT/OpenAI subscription adds GPT-6 Astra for heavy work and review, GPT-6 Luna as light/batch cover). Classifies the task by tier (heavy/light/trivial-batch) and purpose (doing the work vs reviewing it), then proposes a 1st-choice model plus a fallback - only from providers the user actually has, asked once and remembered locally. `review` mode switches to a review recommendation instead of a work one; `--heavy`/`--light`/`--batch` pin the tier instead of inferring it; `refresh` mode re-verifies the bundled catalog against current official sources; a directory argument (e.g. a wayfinder issues/ folder) automatically scans every open (not resolved/closed) ticket in it and reports a grouped table instead of a single recommendation. Use when the user asks 'which model should I use for X', wants a model recommendation before starting a task, or invokes /which-model directly."
 user-invocable: true
 allowed-tools: Read Write Edit Glob AskUserQuestion WebSearch
 ---
@@ -37,8 +37,9 @@ Read `state/subscriptions.local.md` (path relative to this skill's own
 folder, i.e. next to this `SKILL.md`).
 
 - **Missing** (first use): ask which of these are currently active -
-  OpenCode Go, OpenRouter, Claude (Anthropic) - via `AskUserQuestion`
-  (`multiSelect: true`). Write the answer to `state/subscriptions.local.md`
+  OpenCode Go, OpenRouter, Claude (Anthropic), ChatGPT (OpenAI) - via
+  `AskUserQuestion` (`multiSelect: true`). Write the answer to
+  `state/subscriptions.local.md`
   as a simple list, one per line. This file is local, personal state - it
   is not part of the distributable skill content; make sure it's
   git-ignored wherever this skill gets installed (this repo's own
@@ -93,9 +94,9 @@ guess):
   output - pinned directly by the mode word if `review` was given. Per the
   catalog's rules 2+3, a review never uses a weaker model than the one
   that did the work, and prefers a different model than the one that did
-  the work - except at the Mimo tier when no Claude subscription is
-  active, where self-review is the only valid option (see the catalog's
-  "Review" table).
+  the work - except at the Mimo tier when no subscription path (Claude,
+  ChatGPT) is active, where self-review is the only valid option (see the
+  catalog's "Review" table).
 
 ## 4. Recommend
 
@@ -105,27 +106,32 @@ batch → Ling 3.0 Flash (OpenRouter) or the free preview pair (Go); light →
 GLM 5.3 Flash on either path (swap to DeepSeek V4.1 Flash for long
 cache-warm sessions on OpenRouter or Go off-peak windows, per the light
 swap rule); heavy → Opus 5.5 (Claude sub) when that subscription is
-active, otherwise DeepSeek V4 Pro (OpenRouter) or Mimo V2.6 Flash (Go).
-An active Claude subscription does *not* move light/batch to Claude -
-those stay on the measured flash models, so the 5-h Claude quota is spent
-on heavy work and reviews; Sonnet 5 covers light and batch only when the
-Claude subscription is the *only* active path.
+active, GPT-6 Astra (ChatGPT sub) when ChatGPT is active and Claude is
+not, otherwise DeepSeek V4 Pro (OpenRouter) or Mimo V2.6 Flash (Go).
+Active flat-rate subscriptions do *not* move light/batch to Claude or
+ChatGPT - those stay on the measured flash models, so the subscription
+quota is spent on heavy work and reviews; Sonnet 5 / GPT-6 Luna cover
+light and batch only when their subscription is the *only* active path.
 The primary pick is that model; the fallback is the same role on another
-active path (batch: GLM 5.3 Flash; heavy: Opus 5.5 when Claude is active,
-otherwise the other provider's heavy model) if the primary's provider is
-inactive. There is no cheaper-swap step: with one model per role, dropping
-to a lower tier is not a thing here, so don't do it by default.
+active path (batch: GLM 5.3 Flash; heavy: Opus 5.5 / GPT-6 Astra when the
+matching subscription is active, otherwise the other provider's heavy
+model) if the primary's provider is inactive. There is no cheaper-swap
+step: with one model per role, dropping to a lower tier is not a thing
+here, so don't do it by default.
 
 **`review` mode**: from the catalog's "Review" table, pick the reviewer for
-the model that did the work - GLM/Ling work → the heavy-tier pick
-(Opus 5.5 when the Claude subscription is active, otherwise DeepSeek V4
-Pro or Mimo V2.6 Flash, whichever path is active); DeepSeek
-V4.1 Flash work → heavy-tier pick (same Opus rule); **DeepSeek V4 Pro work
-→ Mimo V2.6 Flash (Go), self-review without Go, Opus 5.5 when the Claude
-subscription is active**; **Mimo work → Opus 5.5 when the Claude
-subscription is active, otherwise Mimo self-review** (nothing else in the
-palette is at/above Mimo and a different model, so without Claude
-self-review is the only rule-2-valid option, not a last resort).
+the model that did the work - GLM/Ling work → the heavy-tier pick (on a
+subscription path: its flagship - Opus 5.5 when Claude is active, GPT-6
+Astra when ChatGPT is active and Claude is not - otherwise DeepSeek V4 Pro
+or Mimo V2.6 Flash, whichever path is active); DeepSeek V4.1 Flash work →
+heavy-tier pick (same flagship rule); **DeepSeek V4 Pro work → Mimo V2.6
+Flash (Go), self-review without Go, the subscription flagship when a
+subscription path is active**; **Mimo work → Opus 5.5 or GPT-6 Astra when
+a subscription path is active, otherwise Mimo self-review** (nothing else
+in the palette is at/above Mimo and a different model, so without a
+subscription path self-review is the only rule-2-valid option, not a last
+resort); **Opus work → GPT-6 Astra and vice versa when both subscriptions
+are active, otherwise self-review**.
 
 - Primary pick: provider + model (omit an effort/reasoning variant - none
   of the models here exposes one).
@@ -190,7 +196,7 @@ genuinely comes up empty.
 
 1. For each vendor section in `references/catalog.md` ("OpenRouter
    (per-token)", "OpenCode Go (subscription)", "Claude (Anthropic
-   subscription)"), run
+   subscription)", "ChatGPT (OpenAI subscription)"), run
    `WebSearch` restricted to that vendor's official sources and look for
    its current model names and per-1M-token pricing:
    - OpenRouter: the live model list
@@ -199,6 +205,9 @@ genuinely comes up empty.
    - OpenCode Go: `opencode.ai` (the Go bundle)
    - Claude: `anthropic.com` (current model lineup and API pricing;
      treat subscription quota terms separately from the API prices)
+   - ChatGPT: `openai.com` / `developers.openai.com` (current model
+     lineup and API pricing; treat subscription quota terms separately
+     from the API prices)
 2. Compare each result to that provider's current table. If a provider's
    search comes back empty, contradictory, or backed only by third-party
    SEO-style pages with no official source - mark it **unverified** rather
