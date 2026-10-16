@@ -3,8 +3,9 @@
 Self-contained snapshot, not live data. Model names and prices move fast —
 re-verify before a high-stakes or expensive call. Last verified 2026-10-08.
 
-Two vendors, six models — nothing else is in scope for this skill. The
-palette mirrors the curated lists in `opencode/opencode.json`:
+Three vendors, eight models — nothing else is in scope for this skill. The
+palette mirrors the curated lists in `opencode/opencode.json` plus the
+Anthropic subscription:
 
 - **OpenRouter** (per-token; the `openrouter-meludi` provider) —
   `GLM 5.3 Flash`, `DeepSeek V4.1 Flash`, `Ling 3.0 Flash`,
@@ -12,6 +13,8 @@ palette mirrors the curated lists in `opencode/opencode.json`:
 - **OpenCode Go** (flat-rate bundle) — the same `GLM 5.3 Flash` and
   `DeepSeek V4.1 Flash`, plus `Mimo V2.6 Flash` and the free preview pair
   (`Step 5 Preview Free`, `Longcat 2.5 Preview Free`, time-limited).
+- **Claude** (Anthropic subscription, flat-rate) — `Opus 5.5` and
+  `Sonnet 5`.
 
 A model reachable through both paths is **one entry, not a ranked pair** —
 pick whichever path you already pay for (Go budget windows vs. OpenRouter
@@ -22,11 +25,17 @@ credits). τ-bench figures are measured (OpenRouter benchmarks API,
 
 One model per role — a direct mapping, not a ranked list to walk.
 
-| Tier | OpenRouter | OpenCode Go | τ-bench | Notes |
-|---|---|---|---|---|
-| Batch/trivial | Ling 3.0 Flash | free preview pair | 68.7 % | Mechanical edits — renames, formatting, one-liners, especially in volume. |
-| Light (default) | GLM 5.3 Flash | GLM 5.3 Flash | 70.0 % | The everyday driver and coding workhorse; also the configured OpenCode default and coding subagent. |
-| Heavy / quality | DeepSeek V4 Pro | Mimo V2.6 Flash | 76.4 % / 79.3 % | Architecture, hard/risky bugs, work that has to land right the first time; also the reviewer for light work. |
+| Tier | OpenRouter | OpenCode Go | Claude (sub) | τ-bench | Notes |
+|---|---|---|---|---|---|
+| Batch/trivial | Ling 3.0 Flash | free preview pair | – | 68.7 % | Mechanical edits — renames, formatting, one-liners, especially in volume. Sonnet 5 on the Claude path only if it is the *only* active path. |
+| Light (default) | GLM 5.3 Flash | GLM 5.3 Flash | – | 70.0 % | The everyday driver and coding workhorse; also the configured OpenCode default and coding subagent. Sonnet 5 only if the Claude subscription is the only active path. |
+| Heavy / quality | DeepSeek V4 Pro | Mimo V2.6 Flash | Opus 5.5 | 76.4 % / 79.3 % / unmeasured | Architecture, hard/risky bugs, work that has to land right the first time; also the reviewer for light work. Opus preferred when the Claude subscription is active. |
+
+**Path precedence:** an active Claude subscription does *not* move light or
+batch work to Claude — those stay on the measured flash models, so the
+5-h-window Claude quota is spent where it counts. Opus 5.5 takes heavy
+(and review) whenever Claude is active. Only when the Claude subscription
+is the *only* active path does Sonnet 5 cover light and batch.
 
 There is no cheaper-swap step: dropping below the batch tier is not a thing
 here, so don't do it by default.
@@ -45,15 +54,15 @@ did the work, and prefer a *different* model than the one that did it.
 
 | Work done with | Review with | Why |
 |---|---|---|
-| GLM 5.3 Flash / Ling 3.0 Flash | Heavy-tier pick | Different, stronger (76.4 % / 79.3 % vs 70.0 % / 68.7 %). |
-| DeepSeek V4.1 Flash | Heavy-tier pick | Different, stronger — marginal on OpenRouter (76.4 % vs 76.2 %), clear on Go (79.3 %). |
-| DeepSeek V4 Pro | Mimo V2.6 Flash (Go) | Stronger (79.3 % vs 76.4 %) and different. Without an active Go subscription: self-review. |
-| Mimo V2.6 Flash | Mimo V2.6 Flash | Strongest model in the palette — nothing is at or above it *and* different, so self-review is the only rule-2-valid option, the deliberate default. |
+| GLM 5.3 Flash / Ling 3.0 Flash | Heavy-tier pick | Different, stronger (76.4 % / 79.3 % vs 70.0 % / 68.7 %). Opus 5.5 instead when the Claude subscription is active. |
+| DeepSeek V4.1 Flash | Heavy-tier pick | Different, stronger — marginal on OpenRouter (76.4 % vs 76.2 %), clear on Go (79.3 %). Opus 5.5 instead when the Claude subscription is active. |
+| DeepSeek V4 Pro | Mimo V2.6 Flash (Go) | Stronger (79.3 % vs 76.4 %) and different. Without an active Go subscription: self-review. Opus 5.5 when the Claude subscription is active. |
+| Mimo V2.6 Flash | Opus 5.5 (Claude sub) | With Claude active: different and the strongest model in the palette (positioning-based — no τ-bench measured). Without it: nothing is at or above Mimo *and* different, so self-review is the only rule-2-valid option, the deliberate default. |
 | Free preview models | Heavy-tier pick | Treat as light work. |
 
 Self-review (the same model marking its own work) is rule-3-violating but
-rule-2-valid; at the Mimo tier it is the only valid option — not a last
-resort here, the deliberate default.
+rule-2-valid; at the Mimo tier without an active Claude subscription it is
+the only valid option — not a last resort here, the deliberate default.
 
 ## The three rules
 
@@ -63,8 +72,9 @@ resort here, the deliberate default.
    weaker model than the one that did the work.
 3. **Prefer a different model for review than the one that did the work** —
    catches blind spots a model has about its own output. When no
-   different model at or above the work model's strength exists (Mimo),
-   self-review is the only valid option.
+   different model at or above the work model's strength exists (Mimo,
+   without an active Claude subscription), self-review is the only valid
+   option.
 
 ## OpenRouter (per-token)
 
@@ -92,6 +102,19 @@ the Console. Go peak/off-peak applies only to the DeepSeek-V4 family.
 | GLM 5.3 Flash | 0.15 | 0.50 | 0.03 | $60 | ≈ $0.0037 | Light default. |
 | DeepSeek V4.1 Flash | 0.15 / 0.30 (off-peak / peak) | 0.60 / 1.20 | 0.003 / 0.006 | $60 | ≈ $0.0028 / $0.0056 | Peak = 01:00–04:00 and 06:00–10:00 UTC, Mo–Fr; everything else (incl. weekends) is off-peak. |
 
+## Claude (Anthropic subscription)
+
+Flat-rate (Claude Pro / Max). Within the subscription, a call's cost is
+quota — rolling 5-h usage windows — not money. The prices below are the
+API rates: the fallback billing path and the honest "expensive" benchmark.
+
+Cost/turn = 10k new input + 40k cache-read + 2k output, API pricing.
+
+| Model | Role | Cost/turn | Notes |
+|---|---|---|---|
+| Opus 5.5 | heavy — Claude path | ≈ $0.088 | Fixed reasoning depth, no effort knob. Up to 1M context. Role positioning-based — no τ-bench measured for Claude in this snapshot. |
+| Sonnet 5 | light escalation; light/batch cover when Claude is the only active path | ≈ $0.048 | Fixed reasoning depth, no effort knob. |
+
 ## Glossary
 
 - **Token** — unit of billing, roughly 4 characters.
@@ -111,7 +134,12 @@ the Console. Go peak/off-peak applies only to the DeepSeek-V4 family.
   snapshot, not a live feed. τ-bench sample is small (n ≈ 50).
 - Ling 3.0 Flash has only one healthy provider on OpenRouter — if its
   routing is down, fall back to GLM for batch work.
-- Role labels come from measured τ-bench plus price, not positioning.
+- Role labels come from measured τ-bench plus price, not positioning —
+  except the Claude rows: Opus/Sonnet are carried over from the 2026-10-08
+  snapshot and positioned by price/strength only, no τ-bench measured.
+  Re-verify (refresh mode, anthropic.com) before a high-stakes call.
 - The OpenRouter and Go picks only work if the matching provider is
   configured/authenticated in OpenCode (`openrouter-meludi`,
-  `opencode-go`) — check that before relying on either path.
+  `opencode-go`); the Claude picks only work if the Anthropic subscription
+  is listed as active in `state/subscriptions.local.md` — check before
+  relying on any path.
