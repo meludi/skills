@@ -26,8 +26,8 @@ ticket only means "the decision was made" - not "it was implemented":
      why moving/archiving the file instead was tried and rejected - it
      breaks path references project-wide with no reliable way to find them
      all). This script treats that raw "resolved" string as the stop
-     condition for the `--no-resolved` flag below, same as it would for any
-     other case-insensitive match on the literal word.
+     condition for the `--no-resolved` flag below. That flag also hides
+     `wontfix`, the triage role for tickets closed as out of scope.
 
 Usage: normally reached via `/matt-pocock-skills-patch audit [effort]`
 (see that skill's SKILL.md), which runs this script for you. To run it
@@ -38,10 +38,9 @@ Without arguments, scans every effort under .scratch/ that has a map.md or an
 `--backlog` restricts that scan to efforts without a `map.md`.
 
 `--no-resolved` (alias `--nr`) drops `Type: task` tickets whose raw `Status:` is
-"resolved" from the TRIAGE section (case-insensitive match on the raw
-string, not a canonical triage role - see NEEDS_TASK_FIELD_TYPES/TASK_TYPE
-comments below for why this script can't otherwise tell a task ticket is
-"done"). It has no effect on the FRONTIER/CLAIMED/BLOCKED/PARKED or
+"resolved" or "wontfix" from the TRIAGE section (case-insensitive match on the
+raw string). `wontfix` is treated as closed/out of scope. The flag has no
+effect on the FRONTIER/CLAIMED/BLOCKED/PARKED or
 NO-TASK sections, since those already exclude/require resolved by
 definition.
 
@@ -130,7 +129,9 @@ def report_effort(
     task_tickets = [t for t in tickets.values() if t["type"] == TASK_TYPE]
     if hide_resolved:
         task_tickets = [
-            t for t in task_tickets if (t["status_raw"] or "").lower() != "resolved"
+            t
+            for t in task_tickets
+            if (t["status_raw"] or "").strip().lower() not in {"resolved", "wontfix"}
         ]
 
     unresolved = [t for t in decision_tickets.values() if t["status"] != "resolved"]

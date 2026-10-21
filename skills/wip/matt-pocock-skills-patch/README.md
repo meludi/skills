@@ -35,7 +35,7 @@ Same command, plain text arguments this skill's own `SKILL.md` parses, not separ
 | Param | Meaning |
 |---|---|
 | `effort` | One Wayfinder planning unit: a folder under `.scratch/<effort>/` holding a `map.md` plus its `issues/<NN>-<slug>.md` tickets, or a map-less ticket collection such as a backlog (see `references/issue-tracker.md`, "Wayfinding operations"). Optional — names one or more such folders to scope the scan to. Omitted → scans every effort under `.scratch/` that has a `map.md` or an `issues/` folder. |
-| `--no-resolved` (alias `--nr`) | Drops `TRIAGE` tickets (category 3 below) whose raw `Status:` is `resolved` from the report. Does not affect the other two categories. |
+| `--no-resolved` (alias `--nr`) | Drops `TRIAGE` tickets (category 3 below) whose raw `Status:` is `resolved` or `wontfix` from the report. `wontfix` means closed as out of scope. Does not affect the other two categories. |
 | `--backlog` | Restricts the scan to efforts without a `map.md` (ticket collections, not wayfinder maps). |
 
 ## `audit` report

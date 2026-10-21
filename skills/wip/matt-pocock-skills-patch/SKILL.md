@@ -48,8 +48,8 @@ exactly the way this skill writes it.
   user — but always show the raw string from the ticket file itself
   alongside that translation, never silently substitute one for the other.
   Pass `--no-resolved` (alias `--nr`) to drop `TRIAGE` tickets whose raw `Status:` is
-  "resolved" from the report once they're no longer interesting on
-  repeat runs - this patch's own convention is to mark a finished `task`
+  `resolved` or `wontfix` from the report once they're no longer interesting on
+  repeat runs (`wontfix` means closed as out of scope) - this patch's own convention is to mark a finished `task`
   ticket by overwriting its `Status:` line with `resolved` in place (see
   `references/issue-tracker.md`, "Status vocabulary - task tickets", for
   why moving/archiving the file instead was tried and rejected). It has
