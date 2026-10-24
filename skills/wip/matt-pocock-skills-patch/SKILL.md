@@ -1,6 +1,6 @@
 ---
 name: matt-pocock-skills-patch
-description: "Apply a patch layer on top of mattpocock/skills to a project - a tracker doc (local-markdown or GitHub Issues) with Parked status and a manual Task: follow-up field, an optional Review/QA checklist addendum, and the code-review model policy. Three modes: `apply` (default, also runs with no argument), `audit [effort|map#]` to report open wayfinder work via a bundled script, and `help` to list modes. Use after /setup-matt-pocock-skills on a new project, to check an existing project for missing patches, or to run the unresolved-tickets audit."
+description: "Apply a patch layer on top of mattpocock/skills to a project - a tracker doc (local-markdown or GitHub Issues) with Parked status and a manual Task: follow-up field, an optional Review/QA checklist addendum, a commit message ticket/ADR citation convention, and the code-review model policy. Three modes: `apply` (default, also runs with no argument), `audit [effort|map#]` to report open wayfinder work via a bundled script, and `help` to list modes. Use after /setup-matt-pocock-skills on a new project, to check an existing project for missing patches, or to run the unresolved-tickets audit."
 user-invocable: true
 allowed-tools: Bash Read Edit Write Glob Grep
 ---
@@ -158,6 +158,16 @@ Notes`). If the project's documentation language isn't English, translate
 the checklist text to match before inserting it (the template itself is a
 reference for the semantics, not a copy-paste demand).
 
+### 5. `CLAUDE.md` — commit message ticket/ADR citation, under `## Git & Commits`
+
+Read this skill's `references/commit-citation-snippet.md` and insert the
+variant matching the detected flavor (the file carries one variant per
+flavor — use the matching one, not both) under the project's `CLAUDE.md`
+`## Git & Commits` heading (create the heading if it doesn't exist yet,
+right after the project's own commit-message rules if any). If the
+subsection already exists (re-running this skill, or the user already has
+an equivalent), don't duplicate it — ask the user whether to replace it.
+
 ## Why each patch exists
 
 Keep this section when explaining the patch to a user — it's the
@@ -205,6 +215,14 @@ and matters when someone asks "why isn't this just upstream wayfinder."
   whatever model is driving the implementing session - not a wayfinder
   concern specifically, but small and generic enough to travel with this
   same patch set.
+- **Commit message ticket/ADR citation**: makes `git log` itself a second
+  index into "what was this decision/ticket actually for" without opening
+  the tracker - a one-line, optional citation in the subject (`(#NN)` /
+  `(<feature>#NN)`, `(ADR-NNNN)`) pointing the other way from the `Task:`
+  field/comment, which points from the ticket to the code. Pulled from a
+  working convention in a sibling project (passpunkt), not a new idea -
+  this patch just gives it a GitHub-flavor equivalent and ships it
+  alongside the other tracker conventions.
 
 ## Patch granularity
 
@@ -219,6 +237,7 @@ back one specific patch out of a project without the others.
 | `audit` script + its `TRIAGE` reporting | `scripts/audit.py` (local) / `scripts/audit_github.py` (GitHub), plus its own `SKILL.md` mode and `CLAUDE.md` subsection | **Yes** - its own file(s) and its own `CLAUDE.md` subsection |
 | Review/QA checklist | `references/review-qa-block.md` (shared, both flavors) | **Yes** - already opt-in, never written automatically (see step 4 above) |
 | Code review model policy | its own `CLAUDE.md` subsection | **Yes** - already its own subsection, offered/replaced independently of the audit-script one (see step 3 above) |
+| Commit message ticket/ADR citation | `references/commit-citation-snippet.md`, its own `CLAUDE.md` subsection under `## Git & Commits` | **Yes** - its own file and subsection, under a different heading than the other `CLAUDE.md` insertions (see step 5 above) |
 
 `Parked` and `Task:` are stuck together because `docs/agents/issue-tracker.md`
 is written as one continuous document, not as addressable blocks - splitting

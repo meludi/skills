@@ -4,7 +4,7 @@ User-invoked. See [`SKILL.md`](./SKILL.md) for the full applying instructions.
 
 ## Why this exists
 
-Vanilla wayfinder marks a ticket `resolved` once a decision is made — never "built". Nothing in the tracker surfaces a map where every ticket is resolved but the implementation never happened. It also has no status for "specified, but blocked on something outside any ticket" (API access, an environment to provision) — such tickets either clutter the frontier or get silently dropped. This patch adds a `Parked` status, a `Task:` follow-up field plus its audit script, an optional Review/QA checklist for maps that execute in-map, and a code-review model policy. Full reasoning and incidents: `SKILL.md`, "Why each patch exists".
+Vanilla wayfinder marks a ticket `resolved` once a decision is made — never "built". Nothing in the tracker surfaces a map where every ticket is resolved but the implementation never happened. It also has no status for "specified, but blocked on something outside any ticket" (API access, an environment to provision) — such tickets either clutter the frontier or get silently dropped. This patch adds a `Parked` status, a `Task:` follow-up field plus its audit script, an optional Review/QA checklist for maps that execute in-map, a commit message ticket/ADR citation convention, and a code-review model policy. Full reasoning and incidents: `SKILL.md`, "Why each patch exists".
 
 ## Dependency
 
@@ -20,6 +20,7 @@ Full-replaces `docs/agents/issue-tracker.md` with a patched version matching the
 | `Task:` field | Set manually, once a human has checked, on a resolved `grilling`/`prototype` ticket: `Task: issues/NN`, `Task: <effort>#NN`, `Task: not needed - <reason>`, or `Task: done (no ticket) - <evidence>`. No line at all is the default — "resolved but not yet followed up". | Same four forms, posted as a `Task: ...` comment on the closed issue instead of a file field (`Task: #NN`, `Task: <owner>/<repo>#NN`, ...). No comment at all is the same default. |
 | Task-ticket marker | `Type: task` line, added to every `to-tickets`-created ticket | `wayfinder:task` label, added to every `to-tickets`-created issue |
 | Review/QA checklist | Optional addendum for wayfinder maps that execute in-map — identical text and trigger in both flavors (see `references/review-qa-block.md`) | |
+| Commit message citation | `(<feature>#NN)` / `(ADR-NNNN)` in the subject line, optional | `(#NN)` / `(<owner>/<repo>#NN)` / `(ADR-NNNN)`, optional — no feature-qualifier needed, GitHub issue numbers are already unique per repo |
 
 ## Modes
 
