@@ -93,7 +93,15 @@ def fetch_children(map_number: int) -> list[dict]:
         )
     except subprocess.CalledProcessError:
         return []
-    return data if isinstance(data, list) else []
+    if not isinstance(data, list):
+        return []
+    # The REST sub_issues endpoint reports state lowercase ("open"/"closed"),
+    # unlike `gh issue view --json state` (GraphQL-backed, uppercase) used
+    # elsewhere in this script - normalize here so every comparison below
+    # can assume the same casing.
+    for item in data:
+        item["state"] = item["state"].upper()
+    return data
 
 
 def fetch_detail(number: int) -> dict:
