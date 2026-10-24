@@ -254,8 +254,7 @@ class PackageUpdater {
       : 0;
 
     const hasHighRisk =
-      audit?.metadata?.vulnerabilities?.critical > 0 ||
-      audit?.metadata?.vulnerabilities?.high > 0;
+      audit?.metadata?.vulnerabilities?.critical > 0 || audit?.metadata?.vulnerabilities?.high > 0;
 
     const getVulnBreakdown = () => {
       if (!highRiskAudit?.advisories) return 'breakdown unavailable';
