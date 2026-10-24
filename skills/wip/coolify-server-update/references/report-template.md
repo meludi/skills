@@ -8,7 +8,7 @@ from the project config.
 
 **Server**: <server description> | Ubuntu LTS
 **Update type**: Security only / Full update / Check only
-**Execution mode**: paste / cmux
+**Execution mode**: manual / cmux
 **Duration**: ~X minutes
 **Reboot required**: Yes / No
 **Snapshot**: Created before the update / skipped (reason)

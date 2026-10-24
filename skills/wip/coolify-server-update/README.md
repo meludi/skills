@@ -32,7 +32,7 @@ Who runs the commands on the server. Chosen at the start of each run (or set as
 
 | Mode | How |
 |---|---|
-| paste | You run each command in your own SSH session and paste the output |
+| manual | You run each command in your own SSH session and paste the output |
 | cmux | The agent opens an SSH pane in cmux, sends commands and reads the output itself. Read-only commands go out after announcing them; anything that changes state needs your "yes" in the chat. Requires the agent to run inside cmux and the `cmux-workspace` skill |
 | simulation | No server, simulated output, real report file marked `[SIMULATION]` |
 

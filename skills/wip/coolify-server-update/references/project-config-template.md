@@ -13,7 +13,7 @@ Read by the `coolify-server-update` skill.
 | Key | Value |
 |---|---|
 | walkthrough-language | <e.g. de — empty: ask at the start of each run> |
-| default-execution-mode | <paste / cmux — empty: ask> |
+| default-execution-mode | <manual / cmux — empty: ask> |
 | ssh-host | <SSH config alias, e.g. myserver — never an IP plus key path here> |
 | server | <provider, plan, e.g. Hetzner CPX21> |
 | status-page | <URL, and what it covers> |

@@ -51,14 +51,14 @@ Ask in Step 0 alongside the scope (the project config may set a default).
 
 | Mode | Who runs commands | How output reaches the agent |
 |---|---|---|
-| **paste** | User, in their own terminal | User pastes it into the chat |
+| **manual** | User, in their own terminal | User pastes it into the chat |
 | **cmux** | Agent, via `cmux send` into an SSH pane | `cmux read-screen`, or a log file for long output |
 | **simulation** | Nobody | Simulated, see `references/simulation.md` |
 
 ### cmux mode rules
 
 Requires the agent itself to run inside cmux (`CMUX_SURFACE_ID` set). If it is
-not, say so and fall back to paste mode. Follow the `cmux-workspace` skill for
+not, say so and fall back to manual mode. Follow the `cmux-workspace` skill for
 pane handling (no focus changes, explicit `--surface` refs).
 
 1. **Open the pane once**, to the right of the caller, already connected:
@@ -89,7 +89,7 @@ pane handling (no focus changes, explicit `--surface` refs).
 8. The user can always type into the pane themselves or press Ctrl-C there.
    Treat anything on screen you did not send as theirs.
 
-In paste mode, wherever this file says "evaluate the output", ask the user to
+In manual mode, wherever this file says "evaluate the output", ask the user to
 paste it first.
 
 ---
@@ -109,7 +109,7 @@ paste it first.
    - **C) Check only** (~1 min): lists available updates, changes nothing.
    - **D) Simulation** (no server, ~2 min): full walkthrough with simulated
      output, writes a real report file marked `[SIMULATION]`.
-3. Execution mode (paste / cmux), unless D.
+3. Execution mode (manual / cmux), unless D.
 
 If D: skip Steps 1–7 and follow `references/simulation.md`, then Step 8.
 
@@ -130,7 +130,7 @@ Wait for confirmation.
 
 ### Step 2: Connect
 
-Paste mode: user runs `ssh <ssh-host>` and then
+Manual mode: user runs `ssh <ssh-host>` and then
 `tmux new-session -A -s server-update`. cmux mode: see the mode rules above.
 
 Explain tmux: if SSH drops, the update keeps running and
