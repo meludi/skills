@@ -1,6 +1,6 @@
 ---
 name: matt-pocock-skills-patch
-description: "Apply a patch layer on top of mattpocock/skills to a project - a local-markdown tracker doc with Parked status and a manual Task: follow-up field, an optional Review/QA checklist addendum, and the code-review model policy. Three modes: `apply` (default, also runs with no argument), `audit [effort]` to report open wayfinder work via a bundled script, and `help` to list modes. Use after /setup-matt-pocock-skills on a new project, to check an existing project for missing patches, or to run the unresolved-tickets audit."
+description: "Apply a patch layer on top of mattpocock/skills to a project - a tracker doc (local-markdown or GitHub Issues) with Parked status and a manual Task: follow-up field, an optional Review/QA checklist addendum, and the code-review model policy. Three modes: `apply` (default, also runs with no argument), `audit [effort|map#]` to report open wayfinder work via a bundled script, and `help` to list modes. Use after /setup-matt-pocock-skills on a new project, to check an existing project for missing patches, or to run the unresolved-tickets audit."
 user-invocable: true
 allowed-tools: Bash Read Edit Write Glob Grep
 ---
@@ -19,43 +19,54 @@ exactly the way this skill writes it.
 
 - `/matt-pocock-skills-patch` or `/matt-pocock-skills-patch apply` — apply/check
   the patches. Continue below.
-- `/matt-pocock-skills-patch audit [effort] [--no-resolved|--nr] [--backlog]` — audit mode, read-only:
-  run this skill's own `scripts/audit.py [effort] [--no-resolved|--nr] [--backlog]`, with the
-  target project's root as the working directory, then report the results and
-  skip everything else in this file. The no-argument scan covers every effort
-  with a `map.md` or an `issues/` folder — so a ticket collection (a backlog
-  without a map) is included; `--backlog` restricts it to exactly those
-  map-less efforts. Its slug-based ticket names are a rough
-  label only — re-link each one to its file with the real title, keeping the
-  issue number, its `Type:` (`research`/`prototype`/`grilling`/`task`), and
-  the file's actual relative path alongside it, e.g.
-  `issue 03 (grilling) — claimed — Real Title (.scratch/<effort>/issues/03-real-title.md)`,
-  per wayfinder's "refer by name" convention, rather than pasting the script's
-  raw output. **One line per ticket, always** — never group, summarize, or
-  collapse several tickets into prose (e.g. "60+ resolved, not listed
-  individually"), no matter how many the script reports; a long list is the
-  correct output for a project with a lot of open/tracked work, not a signal
-  to compress it. Any "blocked by" reference gets the same treatment — `blocked by
-  issue 02`, never a bare number (type and path are optional there, the
-  number is not). `Type: task` tickets (labeled `TRIAGE` in the script's
-  output) are **not** wayfinder decisions — never relabel them
-  FRONTIER/CLAIMED/BLOCKED/PARKED. Present their status exactly as the
-  script prints it (the project's own raw triage status string, e.g.
-  `ready-for-agent`), never inventing or guessing a label for it. If
-  `docs/agents/triage-labels.md` exists in the target project, cross-check
-  it to translate a canonical triage role name to the project's actual
-  (possibly renamed) label string when explaining a `TRIAGE` ticket to the
-  user — but always show the raw string from the ticket file itself
-  alongside that translation, never silently substitute one for the other.
-  Pass `--no-resolved` (alias `--nr`) to drop `TRIAGE` tickets whose raw `Status:` is
-  `resolved` or `wontfix` from the report once they're no longer interesting on
-  repeat runs (`wontfix` means closed as out of scope) - this patch's own convention is to mark a finished `task`
-  ticket by overwriting its `Status:` line with `resolved` in place (see
-  `references/issue-tracker.md`, "Status vocabulary - task tickets", for
-  why moving/archiving the file instead was tried and rejected). It has
-  no effect on the other two categories. See the script's own docstring
-  for exactly what it reports (three distinct categories, not a full
-  ticket list).
+- `/matt-pocock-skills-patch audit [effort|map#] [--no-resolved|--nr] [--backlog]` — audit mode, read-only:
+  detect the target project's tracker flavor first (see "Detecting the tracker
+  flavor" below), then run the matching script with the target project's root
+  as the working directory, and report the results, skipping everything else
+  in this file.
+  - **Local markdown**: `scripts/audit.py [effort] [--no-resolved|--nr] [--backlog]`.
+    The no-argument scan covers every effort with a `map.md` or an `issues/`
+    folder — so a ticket collection (a backlog without a map) is included;
+    `--backlog` restricts it to exactly those map-less efforts. Tickets are
+    files: `.scratch/<effort>/issues/NN-<slug>.md`.
+  - **GitHub**: `scripts/audit_github.py [map# ...] [--no-resolved|--nr]` (no
+    `--backlog` — every map is a `wayfinder:map`-labelled issue, there is no
+    map-less collection to restrict to). The no-argument scan covers every
+    open `wayfinder:map` issue. Tickets are GitHub issues, referenced as
+    `#NN`.
+  - Both scripts report the same three categories (see their own docstrings
+    for the exact shape, not a full ticket list). Re-link every reported
+    ticket to its real title and identity rather than pasting the script's
+    raw output: local flavor — `issue 03 (grilling) — claimed — Real Title
+    (.scratch/<effort>/issues/03-real-title.md)`, keeping the `Type:`
+    and file path, per wayfinder's "refer by name" convention; GitHub flavor
+    — `issue #42 (grilling) — claimed — Real Title`, keeping the
+    `wayfinder:<type>` label. **One line per ticket, always** — never group,
+    summarize, or collapse several tickets into prose (e.g. "60+ resolved,
+    not listed individually"), no matter how many the script reports; a long
+    list is the correct output for a project with a lot of open/tracked
+    work, not a signal to compress it. Any "blocked by" reference gets the
+    same treatment — `blocked by issue 02` / `blocked by issue #17`, never a
+    bare number (type and path are optional there, the number is not).
+    `Type: task` tickets / `wayfinder:task`-labelled issues (labeled
+    `TRIAGE` in the script's output) are **not** wayfinder decisions — never
+    relabel them FRONTIER/CLAIMED/BLOCKED/PARKED. Present their status
+    exactly as the script prints it (the project's own raw triage label,
+    e.g. `ready-for-agent`, or `closed`), never inventing or guessing a label
+    for it. If `docs/agents/triage-labels.md` exists in the target project,
+    cross-check it to translate a canonical triage role name to the
+    project's actual (possibly renamed) label string when explaining a
+    `TRIAGE` ticket to the user — but always show the raw string alongside
+    that translation, never silently substitute one for the other.
+    `--no-resolved` (alias `--nr`) drops `TRIAGE` tickets that are done
+    (local: raw `Status: resolved`/`wontfix`; GitHub: closed, or labelled
+    `wontfix`) from the report once they're no longer interesting on repeat
+    runs — local flavor marks "done" by overwriting the ticket's `Status:`
+    line in place (see `references/issue-tracker.md`, "Status vocabulary -
+    task tickets", for why moving/archiving the file instead was tried and
+    rejected); GitHub flavor needs no such borrowed vocabulary, since its
+    native closed state already means "done". The flag has no effect on the
+    other two categories.
 - `/matt-pocock-skills-patch help` — read-only, no side effects. Print this list
   of modes with a one-line summary of what each does, and point to this skill's
   own `README.md` for the full detail (what gets written where, prerequisites,
@@ -68,13 +79,19 @@ target project (i.e. `docs/agents/` exists, with at least
 `triage-labels.md` and `domain.md`). If it hasn't, tell the user to run
 `/setup-matt-pocock-skills` first and stop here.
 
-This patch is written for the **local-markdown tracker** flavor
-(`docs/agents/issue-tracker.md` naming "Local Markdown", tickets as files
-under `.scratch/<feature>/`). If the target project uses a different
-tracker (GitHub Issues, Linear, ...), the `Parked` and `Task:` field
+This patch supports two tracker flavors: **local-markdown** (tickets as
+files under `.scratch/<feature>/`) and **GitHub Issues**. If the target
+project uses a third tracker (Linear, ...), the `Parked` and `Task:` field
 patches don't transfer directly — they need a native equivalent (a label,
 a custom field) - work that out with the user rather than silently
 skipping or guessing.
+
+### Detecting the tracker flavor
+
+Read the first heading of the target project's `docs/agents/issue-tracker.md`:
+`# Issue tracker: Local Markdown` → local-markdown flavor; `# Issue tracker:
+GitHub` → GitHub flavor. Anything else is the third-tracker case above. Every
+step and script choice below that says "per flavor" branches on this.
 
 ## What this applies
 
@@ -84,37 +101,44 @@ a stale mental summary.
 
 ### 1. `docs/agents/issue-tracker.md` — full replacement, not a diff
 
-Copy this skill's `references/issue-tracker.md` over the project's existing
+Copy this skill's reference file for the detected flavor —
+`references/issue-tracker.md` (local-markdown) or
+`references/issue-tracker-github.md` (GitHub) — over the project's existing
 `docs/agents/issue-tracker.md`, prefixed with this maintenance note right
-after the `# Issue tracker: Local Markdown` title:
+after the title line (`# Issue tracker: Local Markdown` or `# Issue tracker:
+GitHub`):
 
 ```markdown
 > Maintained by the `matt-pocock-skills-patch` skill
 > (`~/.claude/skills/matt-pocock-skills-patch/`). To change anything below,
-> edit that skill's `issue-tracker.md` and re-run the skill here
+> edit that skill's issue-tracker reference file and re-run the skill here
 > — don't hand-edit this file, the next re-run will overwrite it.
 ```
 
 Before overwriting, check the existing file for anything project-specific
-that isn't in the template (a customized tracker path, extra conventions
-someone added) and preserve it by merging rather than blindly clobbering.
-If the file doesn't exist yet, just write it (with the note).
+that isn't in the template (a customized tracker path, a PR-triage-surface
+flag, extra conventions someone added) and preserve it by merging rather
+than blindly clobbering. If the file doesn't exist yet, just write it (with
+the note).
 
 ### 2. The audit script — stays here, nothing to copy
 
-This skill's `scripts/audit.py` stays here and never gets
-copied into the target project — it's reached by asking this same skill
-for `audit [effort]` (see above), not by a path written anywhere
-else. One installed copy of this skill serves every project.
+This skill's `scripts/audit.py` (local-markdown) and `scripts/audit_github.py`
+(GitHub) stay here and never get copied into the target project — the right
+one for the detected flavor is reached by asking this same skill for
+`audit [effort|map#]` (see above), not by a path written anywhere else. One
+installed copy of this skill serves every project, in both flavors.
 
 ### 3. `CLAUDE.md` — insert under `## Agent skills`
 
-Read this skill's `references/claude-md-snippet.md` and insert its two subsections
-(`### Code review model policy`, `### Wayfinder unresolved-tickets
-overview`) under the project's `CLAUDE.md` `## Agent skills` heading
-(create the heading if it doesn't exist yet). If either subsection already
-exists (re-running this skill, or the user already has an equivalent),
-don't duplicate it — ask the user whether to replace it.
+Read this skill's `references/claude-md-snippet.md` and insert its
+`### Code review model policy` subsection, plus the `### Wayfinder
+unresolved-tickets overview` variant matching the detected flavor (the file
+carries one variant per flavor — use the matching one, not both), under the
+project's `CLAUDE.md` `## Agent skills` heading (create the heading if it
+doesn't exist yet). If a subsection already exists (re-running this skill,
+or the user already has an equivalent), don't duplicate it — ask the user
+whether to replace it.
 
 The model choice in the snippet (`opus`) is a default, not a mandate —
 confirm with the user whether that's what they actually want for this
@@ -122,15 +146,17 @@ project before writing it in.
 
 ### 4. Review/QA checklist — offer, don't force
 
-This one is **not** written automatically. Ask the user: does this
-project have (or will it have) a wayfinder map that overrides "Plan,
-don't do" — i.e. carries execution into the map itself via task tickets,
-rather than staying pure decisions? If yes, show them this skill's
-`references/review-qa-block.md` and ask whether they want it added to
-that map's `## Notes`. If the project's documentation language isn't
-English, translate the checklist text to match before inserting it (the
-template itself is a reference for the semantics, not a copy-paste
-demand).
+This one is **not** written automatically, and transfers between flavors
+unchanged — it's a procedural rule about ticket bodies, not a tracker
+feature. Ask the user: does this project have (or will it have) a
+wayfinder map that overrides "Plan, don't do" — i.e. carries execution into
+the map itself via task tickets, rather than staying pure decisions? If
+yes, show them this skill's `references/review-qa-block.md` and ask
+whether they want it added to that map's `## Notes` (local-markdown:
+`map.md`'s `## Notes`; GitHub: the map issue's body, under its own `##
+Notes`). If the project's documentation language isn't English, translate
+the checklist text to match before inserting it (the template itself is a
+reference for the semantics, not a copy-paste demand).
 
 ## Why each patch exists
 
@@ -162,18 +188,18 @@ and matters when someone asks "why isn't this just upstream wayfinder."
   citation-matching heuristic was tried and rejected: too many false
   positives on decisions that never needed code, and false negatives on
   code that shipped without citing its ticket).
-- **`audit.py`** (reached via `audit [effort]`): makes
-  both of the above actually queryable at a glance ("what's still open,
-  across every map, after weeks away") instead of requiring a manual walk
-  through every map file.
+- **`audit.py` / `audit_github.py`** (reached via `audit [effort|map#]`):
+  makes both of the above actually queryable at a glance ("what's still
+  open, across every map, after weeks away") instead of requiring a manual
+  walk through every map file or issue.
 - **Review/QA checklist**: only relevant for maps using the
-  execution-in-map override wayfinder already supports (a `Type: task`
-  ticket living inside the map's own `issues/` folder, per step 4 above).
-  Pulled from a real incident: such a ticket got `Status: resolved`
-  written onto it before its live/manual verification had actually run,
-  because "resolved" was read as "code compiles" rather than "verified
-  done." A checklist that must be fully ticked before writing `Status:
-  resolved` on a `task` ticket closes that gap.
+  execution-in-map override wayfinder already supports (a task ticket
+  living inside the map's own `issues/` folder or linked as a sub-issue,
+  per step 4 above). Pulled from a real incident: such a ticket got marked
+  resolved before its live/manual verification had actually run, because
+  "resolved" was read as "code compiles" rather than "verified done." A
+  checklist that must be fully ticked before marking a task ticket resolved
+  closes that gap.
 - **Code review model policy**: a reasoning-quality floor for
   `/code-review` (opus for its Standards/Spec sub-agents) independent of
   whatever model is driving the implementing session - not a wayfinder
@@ -188,10 +214,10 @@ back one specific patch out of a project without the others.
 
 | Patch | Where it lives | Independently removable today? |
 | --- | --- | --- |
-| `Parked` status | `docs/agents/issue-tracker.md`, woven into the same prose as the `Task:` field | **No** - the file is a full replacement, not a diff; no marker separates the two |
-| `Task:` field | `docs/agents/issue-tracker.md`, same file as above | **No** - same reason |
-| `audit` script + its `TRIAGE` reporting | `scripts/audit.py`, plus its own `SKILL.md` mode and `CLAUDE.md` subsection | **Yes** - its own file and its own `CLAUDE.md` subsection |
-| Review/QA checklist | `references/review-qa-block.md` | **Yes** - already opt-in, never written automatically (see step 4 above) |
+| `Parked` status | `docs/agents/issue-tracker.md` (local) / `issue-tracker-github.md` (GitHub), woven into the same prose as the `Task:` field/comment | **No** - the file is a full replacement, not a diff; no marker separates the two |
+| `Task:` field/comment | same file as above, per flavor | **No** - same reason |
+| `audit` script + its `TRIAGE` reporting | `scripts/audit.py` (local) / `scripts/audit_github.py` (GitHub), plus its own `SKILL.md` mode and `CLAUDE.md` subsection | **Yes** - its own file(s) and its own `CLAUDE.md` subsection |
+| Review/QA checklist | `references/review-qa-block.md` (shared, both flavors) | **Yes** - already opt-in, never written automatically (see step 4 above) |
 | Code review model policy | its own `CLAUDE.md` subsection | **Yes** - already its own subsection, offered/replaced independently of the audit-script one (see step 3 above) |
 
 `Parked` and `Task:` are stuck together because `docs/agents/issue-tracker.md`

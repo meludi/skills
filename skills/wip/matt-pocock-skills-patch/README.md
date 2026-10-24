@@ -12,13 +12,14 @@ Vanilla wayfinder marks a ticket `resolved` once a decision is made — never "b
 
 ## What it does
 
-Full-replaces `docs/agents/issue-tracker.md` with a patched version, and inserts a code-review model policy plus a wayfinder-audit-script pointer into `CLAUDE.md`.
+Full-replaces `docs/agents/issue-tracker.md` with a patched version matching the target project's tracker flavor (local-markdown or GitHub Issues), and inserts a code-review model policy plus a wayfinder-audit-script pointer into `CLAUDE.md`.
 
-| Addition | Meaning |
-|---|---|
-| `Parked` status | A ticket specified but blocked on something outside any ticket. |
-| `Task:` field | Set manually, once a human has checked, on a resolved `grilling`/`prototype` ticket: `Task: issues/NN` (same-effort task ticket implements it), `Task: <effort>#NN` (task ticket in another effort), `Task: not needed - <reason>`, or `Task: done (no ticket) - <evidence>`. No line at all is the default — "resolved but not yet followed up". |
-| Review/QA checklist | Optional addendum for wayfinder maps that execute in-map. |
+| Addition | Local-markdown | GitHub |
+|---|---|---|
+| `Parked` status | `Status: parked` line on the ticket file | `wayfinder:parked` label on the issue, plus a comment naming the trigger condition |
+| `Task:` field | Set manually, once a human has checked, on a resolved `grilling`/`prototype` ticket: `Task: issues/NN`, `Task: <effort>#NN`, `Task: not needed - <reason>`, or `Task: done (no ticket) - <evidence>`. No line at all is the default — "resolved but not yet followed up". | Same four forms, posted as a `Task: ...` comment on the closed issue instead of a file field (`Task: #NN`, `Task: <owner>/<repo>#NN`, ...). No comment at all is the same default. |
+| Task-ticket marker | `Type: task` line, added to every `to-tickets`-created ticket | `wayfinder:task` label, added to every `to-tickets`-created issue |
+| Review/QA checklist | Optional addendum for wayfinder maps that execute in-map — identical text and trigger in both flavors (see `references/review-qa-block.md`) | |
 
 ## Modes
 
@@ -27,26 +28,27 @@ Same command, plain text arguments this skill's own `SKILL.md` parses, not separ
 | Command | Does |
 |---|---|
 | `/matt-pocock-skills-patch` or `... apply` | Apply/check the patches. Run once right after `/setup-matt-pocock-skills`, or any time later to check an existing project for missing patches. |
-| `/matt-pocock-skills-patch audit [effort] [--no-resolved\|--nr] [--backlog]` | Read-only report of open wayfinder work, via the bundled `scripts/audit.py`. No project files touched. Params and report shape below. |
+| `/matt-pocock-skills-patch audit [effort\|map#] [--no-resolved\|--nr] [--backlog]` | Read-only report of open wayfinder work, via the bundled `scripts/audit.py` (local-markdown) or `scripts/audit_github.py` (GitHub) — picked by detecting the target project's tracker flavor. No project files touched. Params and report shape below. |
 | `/matt-pocock-skills-patch help` | Read-only. Lists the three modes with a one-line summary each, points here for full detail. |
 
 ## `audit` parameters
 
 | Param | Meaning |
 |---|---|
-| `effort` | One Wayfinder planning unit: a folder under `.scratch/<effort>/` holding a `map.md` plus its `issues/<NN>-<slug>.md` tickets, or a map-less ticket collection such as a backlog (see `references/issue-tracker.md`, "Wayfinding operations"). Optional — names one or more such folders to scope the scan to. Omitted → scans every effort under `.scratch/` that has a `map.md` or an `issues/` folder. |
-| `--no-resolved` (alias `--nr`) | Drops `TRIAGE` tickets (category 3 below) whose raw `Status:` is `resolved` or `wontfix` from the report. `wontfix` means closed as out of scope. Does not affect the other two categories. |
-| `--backlog` | Restricts the scan to efforts without a `map.md` (ticket collections, not wayfinder maps). |
+| `effort` (local-markdown only) | One Wayfinder planning unit: a folder under `.scratch/<effort>/` holding a `map.md` plus its `issues/<NN>-<slug>.md` tickets, or a map-less ticket collection such as a backlog (see `references/issue-tracker.md`, "Wayfinding operations"). Optional — names one or more such folders to scope the scan to. Omitted → scans every effort under `.scratch/` that has a `map.md` or an `issues/` folder. |
+| `map#` (GitHub only) | One or more `wayfinder:map`-labelled issue numbers to scope the scan to. Omitted → scans every open `wayfinder:map` issue. |
+| `--no-resolved` (alias `--nr`) | Drops `TRIAGE` tickets (category 3 below) that are done — local-markdown: raw `Status:` is `resolved` or `wontfix`; GitHub: closed, or labelled `wontfix` — from the report. `wontfix` means closed as out of scope. Does not affect the other two categories. |
+| `--backlog` (local-markdown only) | Restricts the scan to efforts without a `map.md` (ticket collections, not wayfinder maps). GitHub has no map-less collection to restrict to — every map is a `wayfinder:map` issue. |
 
 ## `audit` report
 
-Three categories per effort, not a full task list. An effort with nothing open, nothing unreviewed, and no `task` tickets is omitted entirely.
+Three categories per effort/map, not a full task list. An effort/map with nothing open, nothing unreviewed, and no task tickets is omitted entirely.
 
-1. **`FRONTIER`/`CLAIMED`/`BLOCKED`/`PARKED`** — `research`/`prototype`/`grilling` tickets whose own `Status:` isn't `resolved` yet.
-2. **`NO-TASK`** — `resolved` tickets of `Type: grilling` or `Type: prototype` with no `Task:` field yet (resolved `research`/`task` tickets excluded from this check).
-3. **`TRIAGE`** — `Type: task` tickets, created by mattpocock's own `to-tickets` skill. Shown with their raw status string verbatim — `to-tickets` uses its own 5-role vocabulary (`needs-triage`/`needs-info`/`ready-for-agent`/`ready-for-human`/`wontfix`, see `docs/agents/triage-labels.md` for the project's actual label strings) instead of this patch's `claimed`/`resolved`/`parked`.
-   - None of the five roles mean "done". This patch's accepted extension: once a `task` ticket is verified done, overwrite its `Status:` line with `resolved` in place. Use `--no-resolved` (or `--nr`) to drop those from the report afterward.
-   - `to-tickets`' own template never writes a `Type:` line — add `Type: task` to each ticket right after publishing, or it falls through to the wayfinder-unknown-type path and can be misreported as `FRONTIER`.
+1. **`FRONTIER`/`CLAIMED`/`BLOCKED`/`PARKED`** — `research`/`prototype`/`grilling` tickets (local) or `wayfinder:research`/`wayfinder:prototype`/`wayfinder:grilling`-labelled issues (GitHub) that aren't resolved yet (local: own `Status:` isn't `resolved`; GitHub: not closed).
+2. **`NO-TASK`** — resolved/closed tickets of type `grilling` or `prototype` with no `Task:` field (local) or `Task:` comment (GitHub) yet (resolved `research`/task tickets excluded from this check).
+3. **`TRIAGE`** — `Type: task` tickets (local) or `wayfinder:task`-labelled issues (GitHub), created by mattpocock's own `to-tickets` skill. Shown with their raw status string/label verbatim — `to-tickets` uses its own 5-role vocabulary (`needs-triage`/`needs-info`/`ready-for-agent`/`ready-for-human`/`wontfix`, see `docs/agents/triage-labels.md` for the project's actual label strings) instead of this patch's `claimed`/`resolved`/`parked`.
+   - None of the five roles mean "done". Local-markdown's accepted extension: once a task ticket is verified done, overwrite its `Status:` line with `resolved` in place. GitHub needs no such extension — its native closed state already means "done". Use `--no-resolved` (or `--nr`) to drop those from the report afterward.
+   - `to-tickets`' own template never writes the marker itself — add `Type: task` (local) or the `wayfinder:task` label (GitHub) to each ticket right after publishing, or it falls through to the wayfinder-unknown-type path and can be misreported as `FRONTIER`.
 
 ## Install
 
@@ -71,4 +73,4 @@ npx skills@1.7.0 update -p -y matt-pocock-skills-patch
 
 ## Prerequisites
 
-`/setup-matt-pocock-skills` must already have run in the target project (`docs/agents/` exists, with at least `triage-labels.md` and `domain.md`). Written specifically for the "local-markdown tracker" flavor of `docs/agents/issue-tracker.md`; other trackers (GitHub Issues, Linear) need manual adaptation — see `SKILL.md`.
+`/setup-matt-pocock-skills` must already have run in the target project (`docs/agents/` exists, with at least `triage-labels.md` and `domain.md`). Supports the "local-markdown" and "GitHub Issues" flavors of `docs/agents/issue-tracker.md` (detected automatically); other trackers (Linear, ...) need manual adaptation — see `SKILL.md`.
