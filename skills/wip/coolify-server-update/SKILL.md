@@ -1,0 +1,399 @@
+---
+name: coolify-server-update
+description: Interactively guide through maintenance of a single Ubuntu server running Docker and Coolify (apt security/full updates, reboot check, Coolify and Traefik upgrades, disk cleanup, Docker Engine major upgrades) and write a structured report. Commands run either by the user pasting output, or by the agent through a cmux SSH pane with per-command approval; a simulation mode needs no server. Use when a server needs maintenance, security patches, a monthly full update, or a Docker major upgrade.
+user-invocable: true
+allowed-tools: Bash Read Write Edit AskUserQuestion
+---
+
+# Coolify Server Update
+
+Step-by-step maintenance for one production server: Ubuntu LTS, Docker, Coolify
+(with its Traefik proxy), optionally an external status page. Explain what each
+command does, evaluate its output, and write a report at the end.
+
+Supporting files in this skill's folder:
+
+- `references/project-config-template.md`: what the project must provide
+- `references/docker-major-upgrade.md`: dedicated Docker Engine major-upgrade procedure
+- `references/decision-guide.md`: situation → explanation → fix table
+- `references/report-template.md`: report structure
+- `references/simulation.md`: simulated outputs for mode D
+
+## Project configuration
+
+Server facts live in the target project, never in this skill. Read
+`docs/agents/coolify-server-update.md` in the project root before Step 0. Expected fields
+are listed in `references/project-config-template.md` (SSH host, status page,
+expected container count, report path, open-items file, walkthrough language,
+known false alarms).
+
+If the file is missing: say so, offer to create it from the template by asking
+for each value, and do not guess values. A value the project leaves empty means
+"not applicable" — skip the steps that depend on it (e.g. no status page → rely
+on `docker ps` and say that this is weaker evidence).
+
+Project-specific facts in that file override the defaults stated here (e.g. an
+expected package hold, a container count, a known false alarm).
+
+## Language
+
+- **Walkthrough language**: use `walkthrough-language` from the project config.
+  If it is not set, ask in Step 0 which language to use for the update, before
+  anything else. Keep that language for every explanation and question until the
+  report is written.
+- **Report and `OPEN_ITEMS` edits**: English, regardless of the walkthrough
+  language.
+- Commands, file paths and quoted output stay verbatim.
+
+## Execution modes
+
+Ask in Step 0 alongside the scope (the project config may set a default).
+
+| Mode | Who runs commands | How output reaches the agent |
+|---|---|---|
+| **paste** | User, in their own terminal | User pastes it into the chat |
+| **cmux** | Agent, via `cmux send` into an SSH pane | `cmux read-screen`, or a log file for long output |
+| **simulation** | Nobody | Simulated, see `references/simulation.md` |
+
+### cmux mode rules
+
+Requires the agent itself to run inside cmux (`CMUX_SURFACE_ID` set). If it is
+not, say so and fall back to paste mode. Follow the `cmux-workspace` skill for
+pane handling (no focus changes, explicit `--surface` refs).
+
+1. **Open the pane once**, to the right of the caller, already connected:
+   `cmux new-pane --workspace "$CMUX_WORKSPACE_ID" --type terminal --direction right --focus false --command "ssh <ssh-host>"`.
+   Then send `tmux new-session -A -s server-update`. Record the surface ref and
+   reuse it for the whole run.
+2. **Announce every command before sending it**: the command, what it does,
+   and whether it changes anything. Read-only commands (status, listing, `df`,
+   `free`, `docker ps`, `apt list`) may be sent right after announcing.
+   **Anything that changes state** (`apt upgrade`, `shutdown`, `prune`,
+   `apt-mark`, config edits, container restarts) needs an explicit "yes" from the
+   user in the chat first. The tool permission prompt does not replace that:
+   it shows a string, not a judgment.
+3. **Never** add an allow rule for `cmux send` to any settings file. It would
+   pre-approve arbitrary commands in a root shell.
+4. **Completion marker**: append `; echo "__DONE_$?__"` to each command and poll
+   `cmux read-screen --surface <ref> --lines 60` until the marker appears. The
+   exit code is part of the marker — report a non-zero code, don't paper over it.
+5. **Long output** (`apt upgrade`, `unattended-upgrade -d`, builds): pipe through
+   `2>&1 | tee /tmp/server-update-<step>.log`, then read with
+   `tail -n 80 /tmp/server-update-<step>.log`. `read-screen --scrollback` does not
+   reach tmux's own history, so the log file is the reliable source.
+6. **Interactive prompts** (needrestart, dpkg config questions): stop polling,
+   show the prompt to the user, and let them decide. Send the answer with
+   `cmux send-key` only after they did.
+7. **Reboots**: the SSH session and tmux die. After the server is back, send
+   `ssh <ssh-host>` again into the same pane and recreate the tmux session.
+8. The user can always type into the pane themselves or press Ctrl-C there.
+   Treat anything on screen you did not send as theirs.
+
+In paste mode, wherever this file says "evaluate the output", ask the user to
+paste it first.
+
+---
+
+## Workflow
+
+### Step 0: Language, scope, mode
+
+1. Language (see above), if not configured.
+2. Scope:
+   - **A) Security only** (~2 min): security patches only. If
+     `unattended-upgrades` is active on the server, this usually installs nothing
+     (`InstCount=0`); its real value is the reboot check in Step 5, because the
+     timer patches but never reboots.
+   - **B) Full update** (recommended monthly, ~5–10 min): all packages, higher
+     risk, reboot more likely.
+   - **C) Check only** (~1 min): lists available updates, changes nothing.
+   - **D) Simulation** (no server, ~2 min): full walkthrough with simulated
+     output, writes a real report file marked `[SIMULATION]`.
+3. Execution mode (paste / cmux), unless D.
+
+If D: skip Steps 1–7 and follow `references/simulation.md`, then Step 8.
+
+Wait for the answers before continuing.
+
+### Step 1: Snapshot (safety net)
+
+Explain: a provider snapshot is a full copy of the disk at this moment. Restore
+takes minutes on the same server, unlike a daily backup restore (slower, often a
+rebuild). Recommended to required for Docker Engine, containerd or kernel updates;
+optional for security-only runs.
+
+Hetzner Cloud: Console → server → **Snapshots** → **Create snapshot**, wait
+~1–2 min. Old snapshots can be deleted after a few days of clean operation;
+they are independent images.
+
+Wait for confirmation.
+
+### Step 2: Connect
+
+Paste mode: user runs `ssh <ssh-host>` and then
+`tmux new-session -A -s server-update`. cmux mode: see the mode rules above.
+
+Explain tmux: if SSH drops, the update keeps running and
+`tmux attach -t server-update` resumes it. A full **reboot** kills the tmux
+server too — "no sessions" after a reboot is expected, just create a new one.
+
+Recommend keeping the provider's web console open as an out-of-band fallback.
+
+### Step 3: Pre-update state
+
+```bash
+lsb_release -a && echo "---" && df -h / && echo "---" && free -h && echo "---" && uptime
+```
+
+Ubuntu version, disk, RAM ("available" is the relevant column, not "free" —
+Linux keeps cache full on purpose), uptime (very long uptime hints at a pending
+kernel update).
+
+```bash
+docker ps --format "table {{.Names}}\t{{.Status}}"
+```
+
+Compare against the expected container count from the project config.
+`healthy` only appears for images that define a healthcheck (typically the
+Coolify containers, the proxy, databases); app containers often show just `Up`,
+which means "process runs", not "app responds". That is why the status page is
+the more reliable signal.
+
+On a Coolify host, databases and the reverse proxy run as containers.
+`systemctl is-active mongodb nginx` (or similar) reports "inactive" — a known
+false alarm, not a problem.
+
+```bash
+apt-mark showhold
+```
+
+Compare against the expected holds in the project config (default: none). Any
+unexpected hold needs a stated reason before the update runs.
+
+Then record the status page as a baseline (all monitors green?).
+
+Evaluate: flag disk > 80 %, very low available RAM, a missing container, or a
+status page that is not fully green. Warn before continuing.
+
+**Disk trend**: compare with the previous report, not just the absolute value.
+Coolify hosts grow noticeably through retained deployment images. On unusual
+growth:
+
+```bash
+sudo du -sh /var/log/journal && docker system df
+```
+
+This separates journal logs from Docker usage. For the "RECLAIMABLE" column see
+Step 7.
+
+### Step 4: Run updates
+
+```bash
+sudo apt update
+apt list --upgradable 2>/dev/null | grep -E "docker|containerd|linux-image|linux-headers"
+```
+
+Shows whether Docker Engine, containerd or the kernel are in scope.
+
+If Docker/containerd show a **major version jump**: treat it as its own
+dedicated action, not part of a routine run — see
+`references/docker-major-upgrade.md`. Do **not** reflexively recommend
+`apt-mark hold`: held packages receive no updates at all, security fixes
+included. To defer the Docker upgrade, simply don't run `apt upgrade` in this
+window; that needs no hold.
+
+By scope:
+
+**A) Security only**
+
+```bash
+sudo unattended-upgrade -d
+```
+
+`InstCount=0` / "All upgrades installed" is the normal case when the timer got
+there first. The end of the debug output lists packages "checking if it is from
+an allowed origin" — those are the **rejected** ones. Expected there: `docker-*`
+(origin `download.docker.com` is not allowed) and packages from `*-updates`
+(e.g. `tzdata`), which is not a security pocket.
+
+Prove rather than guess whether a security package is installed:
+
+```bash
+apt list --upgradable 2>/dev/null | grep -E "openssl|libssl"
+```
+
+No output = installed.
+
+Note for the report: host patches such as OpenSSL do **not** reach containers.
+Each image ships its own libraries and needs a rebuild against an updated base.
+
+**B) Full update**
+
+```bash
+sudo apt upgrade -y && sudo apt autoremove -y && sudo apt autoclean
+```
+
+**C) Check only**
+
+```bash
+apt list --upgradable
+```
+
+Evaluate: count updated packages, note errors and warnings. If `needrestart`
+mentions restarting `containerd.service`, check `docker ps` immediately before
+continuing.
+
+### Step 5: Reboot requirement
+
+```bash
+[ -f /var/run/reboot-required ] && echo "REBOOT REQUIRED:" && cat /var/run/reboot-required.pkgs || echo "NO REBOOT NEEDED"
+```
+
+The flag is **not** tied to this run — it can come from an automatic
+`unattended-upgrades` run days earlier. `libc6` listed after an `InstCount=0`
+run is therefore not a contradiction.
+
+`libc6` (glibc) affects nearly every running process; `needrestart` deliberately
+asks for a full reboot instead of service restarts. Until then the system runs
+the unpatched version from memory.
+
+If a reboot is required, explain: a full reboot restarts the Docker daemon,
+networks and all containers; restart policies bring them back, typically within
+~2 min. A short reboot may slip between status-page checks and register no
+outage — still plan it as downtime. Side effect: accumulated swap pressure resets.
+
+```bash
+sudo shutdown -r +1 "Reboot after update"
+```
+
+Cancel with `sudo shutdown -c`. Verify right after the reboot, not later.
+
+### Step 6: Post-update verification
+
+```bash
+uname -r
+docker ps --format "table {{.Names}}\t{{.Status}}"
+```
+
+All containers back, none missing; then the status page — all monitors green.
+That covers the live systems; individual curl checks are unnecessary. On any
+red, use `references/decision-guide.md` before proceeding.
+
+### Step 6b: Coolify and Traefik
+
+Both are updated through the Coolify dashboard, not apt.
+
+**Coolify platform**
+
+- Current version: bottom left in the dashboard sidebar. Compare with
+  https://github.com/coollabsio/coolify/releases, checking for "Breaking Changes"
+  between the running and the latest stable version (usually relevant only for
+  direct API/MCP use).
+- Sidebar → **Upgrade** goes to the latest stable release. For an exact version
+  via SSH: `curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash -s <version>`.
+- Afterwards: `docker ps --format "table {{.Names}}\t{{.Status}}" | grep coolify`
+  — all `healthy`, including `coolify-db` (migration ran cleanly).
+- Blast radius: the control plane (`coolify`, `coolify-db`, `coolify-realtime`,
+  `coolify-redis`) is separate from the live containers; Traefik keeps routing.
+  A failure usually hits only the dashboard. Fix with `docker logs coolify --tail 100`,
+  then `docker restart coolify`. Escalate to a snapshot restore only if live
+  sites are down — the status page tells the two apart.
+
+**Traefik proxy**
+
+- Dashboard: **Servers → localhost → Proxy → Configuration**. The image tag is
+  floating (e.g. `traefik:v3.7`).
+- The "test before switching production version" warning has no test function
+  behind it; it is a direct cutover.
+- Record the running version first — it is the rollback reference:
+  `docker exec coolify-proxy traefik version`.
+
+| Case | Action |
+|---|---|
+| **Patch** within the minor (v3.7.9 → v3.7.12) | **Restart Proxy** only — the floating tag pulls the newest patch |
+| **Minor jump** (v3.6 → v3.7) | Edit the image tag manually, Save, **then** Restart Proxy. Restart alone changes nothing |
+
+Before a minor jump, check https://doc.traefik.io/traefik/migrate/v3/ and filter
+out Kubernetes-only items (Gateway API, CRDs) — for a pure Docker provider most
+of them are irrelevant. Don't dismiss it as risky, don't wave it through
+unchecked either.
+
+Risk is higher than for the Coolify platform: Traefik carries all live traffic.
+Expect ~15–30 s downtime on a minor jump. Rollback: set the tag back to the known
+good version, Save, Restart Proxy.
+
+Afterwards run `traefik version` again. The pulled version can be **newer** than
+the one Coolify announced; record the actual one. Then check the status page.
+
+Record Coolify and Traefik before/after for the report.
+
+### Step 7: Cleanup
+
+Primarily for B. For other scopes only if Step 3 showed unusual disk growth —
+then announce it as a deliberate extra, don't append it silently.
+
+```bash
+sudo journalctl --vacuum-time=30d
+docker system prune -f
+```
+
+`prune -f` (without `-a`) removes dangling images and build cache; images of
+running containers stay. Cost: the next build is slower once.
+
+**Set expectations correctly.** `RECLAIMABLE` in `docker system df` counts every
+image not attached to a running container — tagged ones included. `prune -f`
+removes only **dangling** ones, so the real gain is usually far below the
+reported value (one observed run: ~9.5 GB "reclaimable", ~1 GB freed).
+
+**`docker system prune -a` is not an option on a Coolify host.** It deletes the
+tagged images Coolify keeps for rolling back to an earlier deployment.
+
+Build cache separately: `docker builder prune -f`. After a cache-free build the
+reported cache can grow by many GB while freeing almost nothing — the records
+likely reference layers already counted under Images. Check whether the disk
+actually grew by that amount before treating it as recoverable space.
+
+If the disk keeps growing despite prune, the cause is Coolify's image retention
+(Servers → localhost → Configuration → Docker Cleanup), not the cleanup step. That
+is a config change that trades disk for rollback depth — it does **not** belong
+at the end of a maintenance run; record it as an open item.
+
+### Step 8: Report
+
+Path from the project config (default
+`reports/YYYY/MM-monthname/server/server-update-YYYY-MM-DD-HHMM.md`, month folder
+like `05-may`). Create the directory if needed and fill
+`references/report-template.md`.
+
+Then update the project's open-items file (if configured): move resolved items to
+its "Resolved" table, add new findings, extend measurement tables (RAM/swap,
+disk) with this run's values.
+
+If this run revealed a **project fact** that was wrong or missing in
+`docs/agents/coolify-server-update.md` (container count, a hold, a new false alarm),
+propose the edit to that file. If it revealed something that applies to any
+Coolify server, say so — it belongs in this skill, not in the project.
+
+---
+
+## Maintenance schedule
+
+If `unattended-upgrades` is active, a weekly manual security run usually installs
+nothing. What it never does is reboot.
+
+| Frequency | Type | How |
+|---|---|---|
+| Automatic | Security patches | `unattended-upgrades` timer, `-security` pocket only |
+| Every 1–2 weeks | Timer check | `systemctl status unattended-upgrades.timer` plus the reboot check from Step 5 |
+| Monthly | Full update | this skill, scope B — also picks up `*-updates` packages like `tzdata` |
+| Dedicated window | Docker Engine / containerd major | `references/docker-major-upgrade.md` |
+
+What the timer never covers:
+
+- packages from `*-updates` — only `-security`
+- Docker packages — origin `download.docker.com` is not allowed
+- container contents — each image ships its own libraries, needs a rebuild
+- reboots
+
+**Never** suggest `sudo rm -rf /var/lib/docker` as a fix — it deletes all images,
+containers and volumes, live data included.
