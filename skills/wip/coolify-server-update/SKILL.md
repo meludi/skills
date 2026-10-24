@@ -87,6 +87,10 @@ pane handling (no focus changes, explicit `--surface` refs).
    `cmux send-key` only after they did.
 7. **Reboots**: the SSH session and tmux die. After the server is back, send
    `ssh <ssh-host>` again into the same pane and recreate the tmux session.
+   **Do not poll with `ping`** to decide when the server is back — cloud
+   providers commonly filter ICMP, so ping can report down for a server that is
+   already reachable over SSH (or never come back even though it is up). Retry
+   the `ssh` connection itself on an interval, or check the status page.
 8. The user can always type into the pane themselves or press Ctrl-C there.
    Treat anything on screen you did not send as theirs.
 
@@ -96,6 +100,13 @@ paste it first.
 ---
 
 ## Workflow
+
+**Before each step below**, briefly state in the walkthrough language what the
+step is about to do and its risk (read-only / reversible / carries downtime —
+and for what, roughly how long). Keep it to one or two sentences; this is
+orientation for the user watching the pane, not a repeat of this file's prose.
+A step that changes state still needs the explicit "yes" described under
+execution modes — this announcement is not a substitute for that.
 
 ### Step 0: Language, run type, mode
 
@@ -308,6 +319,13 @@ Evaluate: count updated packages, note errors and warnings. If `needrestart`
 mentions restarting `containerd.service`, check `docker ps` immediately before
 continuing.
 
+**Interactive prompts to expect**: a full update frequently triggers debconf
+dialogs unrelated to Docker or Coolify — `keyboard-configuration` (country, then
+layout) is the common one on Ubuntu/Debian hosts. Per the cmux mode rules, stop
+polling and show the prompt to the user rather than guessing. On a headless
+server the safe answer is almost always the pre-highlighted default (e.g.
+"English (US)"); confirm that unless the user says otherwise.
+
 ### Step 6: Reboot requirement
 
 ```bash
@@ -356,6 +374,14 @@ Both are updated through the Coolify dashboard, not apt.
   direct API/MCP use).
 - Sidebar → **Upgrade** goes to the latest stable release. For an exact version
   via SSH: `curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash -s <version>`.
+- **If driving the browser via automation** (e.g. Claude in Chrome) rather than
+  the user clicking directly: the confirmation dialog ("Upgrade Available") has
+  been observed to not render reliably after an automated click, even though the
+  click registers server-side — with no visible error and no upgrade actually
+  starting. Verify via `docker inspect coolify --format '{{.Config.Image}}'`
+  before assuming the dialog is open; if the image tag hasn't changed and no
+  dialog is found, ask the user to click the button themselves rather than
+  retrying blindly (repeated clicks risk queuing redundant jobs).
 - Afterwards: `docker ps --format "table {{.Names}}\t{{.Status}}" | grep coolify`
   — all `healthy`, including `coolify-db` (migration ran cleanly).
 - Blast radius: the control plane (`coolify`, `coolify-db`, `coolify-realtime`,
