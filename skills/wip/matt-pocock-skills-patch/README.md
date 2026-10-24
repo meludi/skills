@@ -56,7 +56,7 @@ Three categories per effort/map, not a full task list. An effort/map with nothin
 Per project.
 
 ```bash
-npx skills@1.7.0 add meludi/skills --skill=matt-pocock-skills-patch -y
+npx skills@1.7.0 add meludi/skills --skill matt-pocock-skills-patch -y
 ```
 
 ## Update

@@ -47,7 +47,7 @@ Reports are always English.
 Per project — it reads that project's config and writes reports there.
 
 ```bash
-npx skills@1.7.0 add meludi/skills --skill=coolify-server-update -y
+npx skills@1.7.0 add meludi/skills --skill coolify-server-update -y
 ```
 
 ## Update

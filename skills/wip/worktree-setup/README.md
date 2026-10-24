@@ -33,7 +33,7 @@ Same command, plain text arguments this skill's own `SKILL.md` parses, not separ
 Per project, with `.agents/` committed (see the root `README.md`) — every worktree then checks out the skill itself.
 
 ```bash
-npx skills@1.7.0 add meludi/skills --skill=worktree-setup -y
+npx skills@1.7.0 add meludi/skills --skill worktree-setup -y
 ```
 
 Only a project that still gitignores `.agents/` needs `-g` instead: there, a project-local copy is the very thing missing in a fresh worktree.

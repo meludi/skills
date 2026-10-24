@@ -65,7 +65,7 @@ default mode.
 Not tied to any one project - install globally.
 
 ```bash
-npx skills@1.7.0 add -g meludi/skills --skill=which-model -y
+npx skills@1.7.0 add -g meludi/skills --skill which-model -y
 ```
 
 ## Update

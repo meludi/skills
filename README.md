@@ -14,8 +14,10 @@ Personal Claude Code skills (`skills/<bucket>/<name>/SKILL.md`, installable via 
 ## Install into a project
 
 ```bash
-npx skills@1.7.0 add meludi/skills --skill=<name> -y
+npx skills@1.7.0 add meludi/skills --skill <name> -y
 ```
+
+Write `--skill <name>` with a space. The CLI silently ignores `--skill=<name>` and installs **every** skill in this repo.
 
 Works the same for a private repo as a public one, using your existing Git/`gh` credentials. Puts the skill's files in `.agents/skills/<name>` (read directly by most agents — Codex, Cursor, Gemini CLI, ...), a `.claude/skills/<name>` symlink into it for Claude Code (which only reads `.claude/skills`), and an entry in that project's `skills-lock.json`.
 

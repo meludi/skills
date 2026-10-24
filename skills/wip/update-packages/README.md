@@ -27,7 +27,7 @@ Not tied to any one project - install globally, or per-project if you want
 the bundled script version-pinned alongside a specific codebase.
 
 ```bash
-npx skills@1.7.0 add -g meludi/skills --skill=update-packages -y
+npx skills@1.7.0 add -g meludi/skills --skill update-packages -y
 ```
 
 ## Update
