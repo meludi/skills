@@ -47,7 +47,7 @@ expected package hold, a container count, a known false alarm).
 
 ## Execution modes
 
-Ask in Step 0 alongside the scope (the project config may set a default).
+Ask in Step 0 (the project config may set a default).
 
 | Mode | Who runs commands | How output reaches the agent |
 |---|---|---|
@@ -67,7 +67,8 @@ pane handling (no focus changes, explicit `--surface` refs).
    reuse it for the whole run.
 2. **Announce every command before sending it**: the command, what it does,
    and whether it changes anything. Read-only commands (status, listing, `df`,
-   `free`, `docker ps`, `apt list`) may be sent right after announcing.
+   `free`, `docker ps`, `apt list`, and `apt update`, which only refreshes the
+   package lists) may be sent right after announcing.
    **Anything that changes state** (`apt upgrade`, `shutdown`, `prune`,
    `apt-mark`, config edits, container restarts) needs an explicit "yes" from the
    user in the chat first. The tool permission prompt does not replace that:
@@ -96,39 +97,21 @@ paste it first.
 
 ## Workflow
 
-### Step 0: Language, scope, mode
+### Step 0: Language, run type, mode
 
 1. Language (see above), if not configured.
-2. Scope:
-   - **A) Security only** (~2 min): security patches only. If
-     `unattended-upgrades` is active on the server, this usually installs nothing
-     (`InstCount=0`); its real value is the reboot check in Step 5, because the
-     timer patches but never reboots.
-   - **B) Full update** (recommended monthly, ~5–10 min): all packages, higher
-     risk, reboot more likely.
-   - **C) Check only** (~1 min): lists available updates, changes nothing.
-   - **D) Simulation** (no server, ~2 min): full walkthrough with simulated
-     output, writes a real report file marked `[SIMULATION]`.
-3. Execution mode (manual / cmux), unless D.
+2. Real run or **simulation** (no server, ~2 min): full walkthrough with
+   simulated output, writes a real report file marked `[SIMULATION]`.
+3. Execution mode (manual / cmux), unless simulation.
 
-If D: skip Steps 1–7 and follow `references/simulation.md`, then Step 8.
+Do **not** ask for the update scope yet. It is chosen in Step 3, once the
+server's actual state is known; asking earlier means deciding blind.
+
+If simulation: skip Steps 1–8 and follow `references/simulation.md`, then Step 9.
 
 Wait for the answers before continuing.
 
-### Step 1: Snapshot (safety net)
-
-Explain: a provider snapshot is a full copy of the disk at this moment. Restore
-takes minutes on the same server, unlike a daily backup restore (slower, often a
-rebuild). Recommended to required for Docker Engine, containerd or kernel updates;
-optional for security-only runs.
-
-Hetzner Cloud: Console → server → **Snapshots** → **Create snapshot**, wait
-~1–2 min. Old snapshots can be deleted after a few days of clean operation;
-they are independent images.
-
-Wait for confirmation.
-
-### Step 2: Connect
+### Step 1: Connect
 
 Manual mode: user runs `ssh <ssh-host>` and then
 `tmux new-session -A -s server-update`. cmux mode: see the mode rules above.
@@ -139,7 +122,12 @@ server too — "no sessions" after a reboot is expected, just create a new one.
 
 Recommend keeping the provider's web console open as an out-of-band fallback.
 
-### Step 3: Pre-update state
+### Step 2: Reconnaissance (read-only)
+
+Nothing in this step changes the server. It collects what Step 3 needs to rate
+the risk and recommend a scope.
+
+**System and containers**
 
 ```bash
 lsb_release -a && echo "---" && df -h / && echo "---" && free -h && echo "---" && uptime
@@ -172,9 +160,6 @@ unexpected hold needs a stated reason before the update runs.
 
 Then record the status page as a baseline (all monitors green?).
 
-Evaluate: flag disk > 80 %, very low available RAM, a missing container, or a
-status page that is not fully green. Warn before continuing.
-
 **Disk trend**: compare with the previous report, not just the absolute value.
 Coolify hosts grow noticeably through retained deployment images. On unusual
 growth:
@@ -184,16 +169,20 @@ sudo du -sh /var/log/journal && docker system df
 ```
 
 This separates journal logs from Docker usage. For the "RECLAIMABLE" column see
-Step 7.
+Step 8.
 
-### Step 4: Run updates
+**Pending updates**
 
 ```bash
 sudo apt update
-apt list --upgradable 2>/dev/null | grep -E "docker|containerd|linux-image|linux-headers"
+apt list --upgradable 2>/dev/null | grep -c upgradable
+apt list --upgradable 2>/dev/null | grep -c -- "-security"
+apt list --upgradable 2>/dev/null | grep -E "docker|containerd|linux-image|linux-headers|libc6"
 ```
 
-Shows whether Docker Engine, containerd or the kernel are in scope.
+`apt update` only refreshes the package lists; installed software stays as it
+is. The counts give total and security packages; the last line shows whether
+Docker Engine, containerd, the kernel or glibc are in scope.
 
 If Docker/containerd show a **major version jump**: treat it as its own
 dedicated action, not part of a routine run — see
@@ -201,6 +190,88 @@ dedicated action, not part of a routine run — see
 `apt-mark hold`: held packages receive no updates at all, security fixes
 included. To defer the Docker upgrade, simply don't run `apt upgrade` in this
 window; that needs no hold.
+
+**Reboot already pending**
+
+```bash
+[ -f /var/run/reboot-required ] && echo "REBOOT REQUIRED:" && cat /var/run/reboot-required.pkgs || echo "NO REBOOT NEEDED"
+```
+
+A flag here predates this run (see Step 6) and means a reboot is due whatever
+scope is chosen.
+
+**Coolify and Traefik**
+
+```bash
+docker inspect coolify --format '{{.Config.Image}}' && docker exec coolify-proxy traefik version
+```
+
+Compare with the latest stable Coolify release and the newest Traefik release
+under the configured floating tag (Step 7b). Look them up if web access is
+available; otherwise ask the user to read them from the dashboard. These
+values are also the before-state for the report.
+
+### Step 3: Assessment and scope
+
+Before anything changes, summarize Step 2 as a table:
+
+| Item | Finding |
+|---|---|
+| Pending packages | total / of which security |
+| Docker / containerd | none / patch / minor / major jump |
+| Kernel, glibc | in scope or not |
+| Reboot already pending | yes (which packages) / no |
+| Coolify / Traefik | running vs. latest: none / patch / minor |
+| Disk, RAM, containers, status page | ok, or what is flagged |
+
+Then rate the risk and say why:
+
+| Rating | Typical findings | Snapshot |
+|---|---|---|
+| **Low** | Only userland packages, no kernel/glibc/Docker, no pending reboot | optional |
+| **Medium** | Kernel or glibc update, or a reboot already pending — means planned downtime (~2 min) | recommended |
+| **High** | Docker/containerd major jump, or a Traefik minor jump | required |
+| **Stop** | Disk > 80 %, very low available RAM, a missing container, or a status page that is not fully green | — |
+
+On **Stop**: don't update on top of a degraded system. Understand the flagged
+item first (`references/decision-guide.md`), then decide with the user whether
+to continue.
+
+Recommend one scope and explain the trade-off:
+
+- **A) Security only** (~2 min): security patches only. If
+  `unattended-upgrades` is active on the server, this usually installs nothing
+  (`InstCount=0`); its real value is the reboot check in Step 6, because the
+  timer patches but never reboots. Also the safe choice when a Docker major
+  jump is pending: the timer's origin rules exclude Docker packages.
+- **B) Full update** (recommended monthly, ~5–10 min): all packages, higher
+  risk, reboot more likely. Not with a pending Docker major jump — that goes
+  through `references/docker-major-upgrade.md` in its own window.
+- **C) Stop here**: nothing changes. Go to Step 9 and write the assessment as
+  the report.
+
+Coolify and Traefik (Step 7b) are a separate yes/no on top of A or B.
+
+Wait for the scope choice before continuing.
+
+### Step 4: Snapshot (safety net)
+
+Skip for C.
+
+Explain: a provider snapshot is a full copy of the disk at this moment. Restore
+takes minutes on the same server, unlike a daily backup restore (slower, often a
+rebuild). Whether it is optional, recommended or required follows from the
+rating in Step 3; say which applies.
+
+Hetzner Cloud: Console → server → **Snapshots** → **Create snapshot**, wait
+~1–2 min. Old snapshots can be deleted after a few days of clean operation;
+they are independent images.
+
+Wait for confirmation.
+
+### Step 5: Run updates
+
+If more than about an hour passed since Step 2, run `sudo apt update` again.
 
 By scope:
 
@@ -233,17 +304,11 @@ Each image ships its own libraries and needs a rebuild against an updated base.
 sudo apt upgrade -y && sudo apt autoremove -y && sudo apt autoclean
 ```
 
-**C) Check only**
-
-```bash
-apt list --upgradable
-```
-
 Evaluate: count updated packages, note errors and warnings. If `needrestart`
 mentions restarting `containerd.service`, check `docker ps` immediately before
 continuing.
 
-### Step 5: Reboot requirement
+### Step 6: Reboot requirement
 
 ```bash
 [ -f /var/run/reboot-required ] && echo "REBOOT REQUIRED:" && cat /var/run/reboot-required.pkgs || echo "NO REBOOT NEEDED"
@@ -268,7 +333,7 @@ sudo shutdown -r +1 "Reboot after update"
 
 Cancel with `sudo shutdown -c`. Verify right after the reboot, not later.
 
-### Step 6: Post-update verification
+### Step 7: Post-update verification
 
 ```bash
 uname -r
@@ -279,7 +344,7 @@ All containers back, none missing; then the status page — all monitors green.
 That covers the live systems; individual curl checks are unnecessary. On any
 red, use `references/decision-guide.md` before proceeding.
 
-### Step 6b: Coolify and Traefik
+### Step 7b: Coolify and Traefik
 
 Both are updated through the Coolify dashboard, not apt.
 
@@ -327,9 +392,9 @@ the one Coolify announced; record the actual one. Then check the status page.
 
 Record Coolify and Traefik before/after for the report.
 
-### Step 7: Cleanup
+### Step 8: Cleanup
 
-Primarily for B. For other scopes only if Step 3 showed unusual disk growth —
+Primarily for B. For A only if Step 2 showed unusual disk growth —
 then announce it as a deliberate extra, don't append it silently.
 
 ```bash
@@ -358,7 +423,7 @@ If the disk keeps growing despite prune, the cause is Coolify's image retention
 is a config change that trades disk for rollback depth — it does **not** belong
 at the end of a maintenance run; record it as an open item.
 
-### Step 8: Report
+### Step 9: Report
 
 Path from the project config (default
 `reports/YYYY/MM-monthname/server/server-update-YYYY-MM-DD-HHMM.md`, month folder
@@ -384,7 +449,7 @@ nothing. What it never does is reboot.
 | Frequency | Type | How |
 |---|---|---|
 | Automatic | Security patches | `unattended-upgrades` timer, `-security` pocket only |
-| Every 1–2 weeks | Timer check | `systemctl status unattended-upgrades.timer` plus the reboot check from Step 5 |
+| Every 1–2 weeks | Timer check | `systemctl status unattended-upgrades.timer` plus the reboot check from Step 6 |
 | Monthly | Full update | this skill, scope B — also picks up `*-updates` packages like `tzdata` |
 | Dedicated window | Docker Engine / containerd major | `references/docker-major-upgrade.md` |
 

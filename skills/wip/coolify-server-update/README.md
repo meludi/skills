@@ -18,7 +18,7 @@ so the next run starts from measured state instead of memory.
 
 | Piece | Role |
 |---|---|
-| `SKILL.md` | Walkthrough: scope (security / full / check / simulation), snapshot, connect, pre-update state, updates, reboot check, verification, Coolify and Traefik, cleanup, report |
+| `SKILL.md` | Walkthrough: connect, read-only reconnaissance, risk assessment with a scope recommendation (security / full / stop), snapshot, updates, reboot check, verification, Coolify and Traefik, cleanup, report |
 | `references/docker-major-upgrade.md` | Dedicated procedure for a Docker Engine major upgrade: read-only pre-flight, targeted install, three-stage verification, escalating rollback |
 | `references/decision-guide.md` | Situation → explanation → fix |
 | `references/report-template.md` | Report structure |

@@ -1,8 +1,8 @@
 # Simulation Mode
 
-Only for scope **D**. Tell the user (in the walkthrough language) that no server is
-touched: a typical full-update run with a reboot check is simulated, and a real
-report file is written at the end.
+Only for a simulation run (chosen in Step 0). Tell the user (in the walkthrough
+language) that no server is touched: a typical full-update run with a reboot
+check is simulated, and a real report file is written at the end.
 
 Walk through the steps automatically, no user input per step — narrate what you
 "see" and evaluate it exactly as in a real run. Use the project config's expected
@@ -20,11 +20,25 @@ Status page: all monitors operational
 apt-mark showhold: (empty)
 ```
 
+**Reconnaissance**
+
+```
+apt list --upgradable: 53 packages, 4 of them from -security
+docker/containerd/linux-image/libc6: none found
+reboot-required: NO REBOOT NEEDED
+Coolify: running = latest stable
+Traefik: running = latest under the floating minor tag
+```
+
+**Assessment**
+
+Show the Step 3 table with these values. Rating: low, snapshot optional.
+Recommended and simulated scope: B) full update, Coolify/Traefik skipped.
+
 **Update (full)**
 
 ```
-apt list --upgradable | grep docker/containerd/linux-image: none found
-53 packages upgraded (no Docker/containerd/kernel involved this time)
+53 packages upgraded
 ```
 
 **Reboot check**

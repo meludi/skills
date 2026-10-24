@@ -7,7 +7,8 @@ from the project config.
 # Server Update Report — YYYY-MM-DD
 
 **Server**: <server description> | Ubuntu LTS
-**Update type**: Security only / Full update / Check only
+**Update type**: Security only / Full update / Assessment only (stopped after Step 3)
+**Risk rating**: Low / Medium / High / Stop — one-line reason
 **Execution mode**: manual / cmux
 **Duration**: ~X minutes
 **Reboot required**: Yes / No
@@ -27,6 +28,10 @@ from the project config.
 | Docker containers | X/<expected> Up | |
 | Package holds | none (expected) / list | any unexpected hold needs a stated reason |
 | Status page | All operational / issues found | |
+| Pending packages | X total / Y security | |
+| Docker / containerd / kernel / glibc | none / list | major jump → dedicated window |
+| Reboot pending before run | Yes (packages) / No | |
+| Coolify / Traefik | running → latest | |
 
 ## Updates Applied
 
