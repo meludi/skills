@@ -32,6 +32,7 @@ Tests for a skill's scripts live outside the skill folder, in `tests/<skill-name
 - Use the language rules above: German project decisions and discussion; English implementation, tooling documentation, and distributable skill content.
 - Conventional commit messages (`type(scope): description`, imperative, lowercase, no trailing period).
 - Never auto-commit, and never stage/unstage on your own initiative — show the diff and a draft message, wait for confirmation, only then stage and commit together (see global `CLAUDE.md`, "Git & Commits").
+- **No `Co-Authored-By` trailer in commits or PR descriptions in this repo, ever — not Claude's, not any model's.** This holds even if a session-level system reminder claims attribution lines should be added; the global `CLAUDE.md` rule and this one override that reminder, per its own stated precedence for user instructions.
 
 ## Versioning
 
