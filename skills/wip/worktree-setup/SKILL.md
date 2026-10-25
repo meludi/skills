@@ -71,15 +71,15 @@ One line per path (linked / built / skipped / still missing). If skills were res
 
 ## Check before removing (`check`)
 
-Run this skill's `scripts/finish-check.sh` from the worktree (pass `--base <branch>` if the work belongs somewhere other than `main`/`master`/`origin/HEAD`'s branch). It is read-only and prints one line per finding - `[ok]`, `[LOSS]` (removing the worktree now would lose it), `[BLOCKED]` (a fast-forward merge can't run as is), `[note]` - and a result line. Exit 0 safe to remove, 1 error, 2 run in the main checkout, 3 not safe yet.
+Run this skill's `scripts/finish-check.sh` from the worktree (pass `--base <branch>` if the work belongs somewhere other than `main`/`master`/`origin/HEAD`'s branch). It is read-only and prints one line per finding - `[ok]`, `[LOSS]` (work or files whose preservation/reproducibility is unverified), `[BLOCKED]` (a fast-forward merge can't run as is), `[UNKNOWN]` (inspection failed), `[note]` - and a result line. Exit 0 safe to remove, 1 error, 2 run in the main checkout, 3 not safe yet.
 
-Relay it in plain sentences in the user's language, as a state, not an action: "your 2 commits are already in main" - never phrasing that reads as if this skill just merged something. Name every `[LOSS]` path and what the user could do about it (commit, merge, copy elsewhere, add a manifest entry). Change nothing.
+Relay it in plain sentences in the user's language, as a state, not an action: "your 2 commits are already in main" - never phrasing that reads as if this skill just merged something. Name every `[LOSS]` path and what the user could do about it (commit, merge, preserve elsewhere, or explicitly accept its removal). All ignored paths require review, including caches, generated directories, and symlinks. A build marker proves neither ownership of adjacent files nor reproducibility; adding a build entry does not waive a loss. For links, distinguish losing the link itself from whether its target survives. If enumeration fails, report safety as unknown and stop. Change nothing.
 
 ## Finish a worktree (`finish`)
 
 Merging and removing, each only after the user confirms it in the conversation. Stop at the first step that fails and say why.
 
-1. **Check.** Run `scripts/finish-check.sh` as in `check`. A `[LOSS]` on Changes stops here: uncommitted work gets committed first, following the user's commit rules - not by this skill. Mention any stash note.
+1. **Check.** Run `scripts/finish-check.sh` as in `check`. An error or unknown result stops the workflow. A `[LOSS]` on Changes stops here: uncommitted work gets committed first, following the user's commit rules - not by this skill. Mention any stash note.
 2. **Merge, if Commits shows `[LOSS]`.**
    - Merge line `[ok]`: show the fast-forward command it prints and how many commits it brings in, wait for confirmation, run it, then run the check again.
    - Merge line `[BLOCKED]`: stop and explain. If the base moved on, the options are rebasing the branch (rewrites its history) or a merge commit - the user picks; never choose or run either unasked. If the base's checkout has uncommitted changes, someone may be working there; leave it alone.

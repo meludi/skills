@@ -75,13 +75,38 @@ pane handling (no focus changes, explicit `--surface` refs).
    it shows a string, not a judgment.
 3. **Never** add an allow rule for `cmux send` to any settings file. It would
    pre-approve arbitrary commands in a root shell.
-4. **Completion marker**: append `; echo "__DONE_$?__"` to each command and poll
-   `cmux read-screen --surface <ref> --lines 60` until the marker appears. The
-   exit code is part of the marker — report a non-zero code, don't paper over it.
-5. **Long output** (`apt upgrade`, `unattended-upgrade -d`, builds): pipe through
-   `2>&1 | tee /tmp/server-update-<step>.log`, then read with
-   `tail -n 80 /tmp/server-update-<step>.log`. `read-screen --scrollback` does not
-   reach tmux's own history, so the log file is the reliable source.
+4. **Command completion and logging**: use the Bash wrapper below for each
+   server command after connecting, in both manual and cmux mode. Give each
+   attempt a fresh step ID (letters, digits, hyphens only); reuse that ID in
+   its log path. Pass the exact approved command as one shell-quoted argument. Bash receives command text via
+   `-c`, leaving terminal input available for interactive prompts.
+
+   <!-- maintenance-command-wrapper -->
+   ```bash
+   bash -c '
+     set +e
+     bash -e -o pipefail -c "$2" 2>&1 | tee "$3"
+     step_status=("${PIPESTATUS[@]}")
+     printf "\n__DONE_%s_command=%s_log=%s__\n" "$1" "${step_status[0]}" "${step_status[1]}"
+     if [ "${step_status[0]}" -ne 0 ]; then exit "${step_status[0]}"; fi
+     exit "${step_status[1]}"
+   ' server-update '<unique-step-id>' '<approved-command>' '/tmp/server-update-<unique-step-id>.log'
+   ```
+   <!-- /maintenance-command-wrapper -->
+
+   Both statuses must be zero before continuing. A successful `tee` does not
+   make a failed command successful; a logging failure also stops the workflow.
+   Keep each command focused, and treat expected nonzero probes explicitly
+   (for example, no matches from `grep`) rather than suppressing arbitrary errors.
+5. **Read the result**: in cmux mode, poll
+   `cmux read-screen --surface <ref> --lines 60` for the complete marker with
+   the current step ID and numeric statuses. An older marker or the echoed
+   wrapper text does not establish completion. Use `tail -n 80` on that step's
+   log for long output; tmux history is not available through outer scrollback.
+   In manual mode, ask for the marker and relevant log output. A missing marker
+   (including a disconnected session or reboot) means completion is unknown:
+   inspect the server state after reconnecting before deciding what to do next.
+   Do not retry a state-changing command merely because its marker is missing.
 6. **Interactive prompts** (needrestart, dpkg config questions): stop polling,
    show the prompt to the user, and let them decide. Send the answer with
    `cmux send-key` only after they did.
@@ -94,8 +119,9 @@ pane handling (no focus changes, explicit `--surface` refs).
 8. The user can always type into the pane themselves or press Ctrl-C there.
    Treat anything on screen you did not send as theirs.
 
-In manual mode, wherever this file says "evaluate the output", ask the user to
-paste it first.
+In manual mode, use the same command/logging wrapper and completion criteria
+from rules 4–5 above. Wherever this file says "evaluate the output", ask the user
+to paste the current marker and relevant output first.
 
 ---
 

@@ -43,6 +43,8 @@ Same command, plain text arguments this skill's own `SKILL.md` parses, not separ
 
 ## `audit` report
 
+GitHub audits fetch all pages of maps, children, blockers, and follow-up comments. Failed or malformed responses appear as `UNKNOWN`; other available results remain visible, but the overall audit is `INCOMPLETE` and exits 1. Unknown dependencies do not qualify as `FRONTIER`. A complete audit exits 0. Unsupported APIs require manual inspection.
+
 Three categories per effort/map, not a full task list. An effort/map with nothing open, nothing unreviewed, and no task tickets is omitted entirely.
 
 1. **`FRONTIER`/`CLAIMED`/`BLOCKED`/`PARKED`** — `research`/`prototype`/`grilling` tickets (local) or `wayfinder:research`/`wayfinder:prototype`/`wayfinder:grilling`-labelled issues (GitHub) that aren't resolved yet (local: own `Status:` isn't `resolved`; GitHub: not closed).

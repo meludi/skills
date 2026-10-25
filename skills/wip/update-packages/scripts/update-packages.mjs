@@ -875,7 +875,12 @@ function shell(command) {
     maxBuffer: 64 * 1024 * 1024,
   });
   const output = `${result.stdout || ''}${result.stderr || ''}`;
-  return { ok: result.status === 0, stdout: result.stdout || '', output };
+  return {
+    ok: result.status === 0,
+    status: result.status,
+    stdout: result.stdout || '',
+    output: result.error ? `${output}\n${result.error.message}` : output,
+  };
 }
 
 const tail = (text) => text.trim().split('\n').slice(-OUTPUT_TAIL_LINES).join('\n');
@@ -927,7 +932,10 @@ class PackageUpdater {
     this.verify = verify;
     this.base = base;
     this.include = include;
-    this.packageJson = readJson('package.json') || {};
+    this.packageJson = readJson('package.json');
+    if (!this.packageJson || typeof this.packageJson !== 'object' || Array.isArray(this.packageJson)) {
+      throw new Error('package.json is missing or is not a JSON object');
+    }
     this.timestamp = createTimestamp();
   }
 
@@ -955,8 +963,24 @@ class PackageUpdater {
   }
 
   checkOutdated() {
-    // pnpm outdated exits 1 when packages are outdated; the JSON is still valid.
-    return parseJsonOutput(shell('pnpm outdated --format json').stdout) || {};
+    // Exit 1 can mean outdated packages OR a command failure. Accept it only
+    // with a nonempty, valid dependency report; never turn unknown data into {}.
+    const result = shell('pnpm outdated --format json');
+    const data = parseJsonOutput(result.stdout);
+    const valid = data && typeof data === 'object' && !Array.isArray(data) &&
+      Object.values(data).every((row) =>
+        row && typeof row === 'object' && parseSemver(row.current) && parseSemver(row.latest),
+      );
+    if (
+      !valid || ![0, 1].includes(result.status) ||
+      (result.status === 1 && Object.keys(data).length === 0)
+    ) {
+      throw new Error(
+        `Package discovery failed (pnpm outdated exit ${result.status ?? 'unknown'}); ` +
+        `no updates or verification commands were run.\n${tail(result.output) || 'Missing or invalid JSON dependency report'}`,
+      );
+    }
+    return data;
   }
 
   applyPatches(safe) {
@@ -1169,6 +1193,15 @@ class PackageUpdater {
     const audit = this.auditGate();
     const overrides = this.overrideGate();
     const gates = [peers.gate, ...commandGates, audit.gate, overrides.gate, this.typesNodeGate()];
+    if (!this.verify && !this.dryRun) {
+      const updates = changes.failed.length
+        ? failed(
+          `${changes.failed.length} patch update(s) failed`,
+          changes.failed.map((change) => `${change.pkg}: ${change.error}`).join('\n'),
+        )
+        : passed(`${changes.applied.length} patch update(s) applied`);
+      gates.unshift({ name: 'updates', ...updates });
+    }
 
     const mode = this.verify ? 'result' : 'plan';
     const report = renderReport({

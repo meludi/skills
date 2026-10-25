@@ -33,7 +33,11 @@ exactly the way this skill writes it.
     `--backlog` — every map is a `wayfinder:map`-labelled issue, there is no
     map-less collection to restrict to). The no-argument scan covers every
     open `wayfinder:map` issue. Tickets are GitHub issues, referenced as
-    `#NN`.
+    `#NN`. The script fetches all pages. An unavailable API or malformed response
+    produces `UNKNOWN` and an overall `INCOMPLETE` report with exit 1. Present
+    available results together with those gaps; unknown dependencies never mean
+    a ticket is startable. Missing APIs require manual inspection, not an empty
+    result. A complete audit exits 0.
   - Both scripts report the same three categories (see their own docstrings
     for the exact shape, not a full ticket list). Re-link every reported
     ticket to its real title and identity rather than pasting the script's

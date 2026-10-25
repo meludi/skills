@@ -7,8 +7,9 @@
 # <branch> is what the work should end up in; defaults to the branch
 # origin/HEAD points at, else main, else master.
 #
-# One line per finding, prefixed [ok], [LOSS] (removing the worktree now
-# would lose it), [BLOCKED] (a fast-forward merge can't run as is) or [note]:
+# One line per finding, prefixed [ok], [LOSS] (work or files whose
+# preservation/reproducibility has not been established), [BLOCKED] (a
+# fast-forward merge cannot run as is), [UNKNOWN] (inspection failed), or [note]:
 #
 #   Changes    uncommitted edits or untracked, not ignored files
 #   Commits    commits on HEAD that <base> does not contain. Copies with the
@@ -16,9 +17,9 @@
 #              merge can't be told apart and shows as not merged
 #   Merge      only while commits are missing: whether <base> can be
 #              fast-forwarded to HEAD, and the exact command to do it
-#   Untracked  gitignored paths removal would delete. Not counted: symlinks
-#              (only the link goes, e.g. manifest `link` entries), paths a
-#              manifest `build` entry recreates, caches and build output
+#   Untracked  all gitignored paths, including links, caches and build output.
+#              Names and build markers do not prove that contents are disposable;
+#              the user must review and accept any remaining loss before removal.
 #   Stash      stash entries made on this branch - the stash is shared by all
 #              worktrees and survives removal, but is easy to forget
 #
@@ -124,36 +125,24 @@ else
     fi
 fi
 
-# Keep in sync with missing-ignored.sh.
-noise='(^|/)(__pycache__|\.pytest_cache|\.ruff_cache|\.mypy_cache|\.DS_Store|\.claude/worktrees|dist|build|coverage|test-results|\.next|\.turbo|\.cache)(/|$)|\.(pyc|log|lock)$'
-
-markers=()
-if [ -f .worktree-setup ]; then
-    while IFS= read -r line || [ -n "$line" ]; do
-        read -r kind arg _ <<<"$line"
-        [ "$kind" = build ] && markers+=("$arg")
-    done <.worktree-setup
+# Capture enumeration before consuming it: a failed producer in process
+# substitution would otherwise look like an empty, safe worktree. Keep NUL
+# delimiters so spaces and newlines cannot hide or split paths.
+ignored_paths=$(mktemp "${TMPDIR:-/tmp}/worktree-check.XXXXXX")
+trap 'rm -f "$ignored_paths"' EXIT
+if ! git ls-files --others --ignored --exclude-standard --directory -z >"$ignored_paths"; then
+    echo "[UNKNOWN] Cannot enumerate ignored paths; removal safety is unknown." >&2
+    exit 1
 fi
 
-rebuilt() {
-    local path=$1 marker
-    for marker in "${markers[@]+"${markers[@]}"}"; do
-        case $marker in "$path" | "$path"/*) return 0 ;; esac
-    done
-    return 1
-}
-
 untracked_lost=0
-while IFS= read -r shown; do
-    path=${shown%/}
-    [ -L "$path" ] && continue
-    rebuilt "$path" && continue
-    loss "Untracked: $shown would be deleted (ignored by git, not linked or rebuilt by .worktree-setup)"
+while IFS= read -r -d '' path; do
+    shown=$(printf '%q' "$path")
+    loss "Untracked: $shown may contain work; preservation or reproducibility is unverified"
     untracked_lost=$((untracked_lost + 1))
-done < <(git ls-files --others --ignored --exclude-standard --directory |
-    { grep -Ev "$noise" || true; })
+done <"$ignored_paths"
 if [ "$untracked_lost" = 0 ]; then
-    echo "[ok]      Untracked: nothing ignored by git would be lost"
+    echo "[ok]      Untracked: no ignored paths found"
 fi
 
 stashes=$(git stash list --format='%gs' |
@@ -169,5 +158,5 @@ if [ "$losses" = 0 ]; then
     echo "Result: safe to remove - no work would be lost."
     exit 0
 fi
-echo "Result: NOT safe yet - $(count "$losses" thing) would be lost."
+echo "Result: NOT safe yet - $(count "$losses" "potential loss" "potential losses") require review."
 exit 3

@@ -33,6 +33,10 @@ directly instead, from the target project's root directory (so `gh` infers
 the right repo from `git remote -v`):
     python3 <path-to-this-skill>/scripts/audit_github.py [--no-resolved|--nr] [map# ...]
 
+Required map, child, dependency and comment lists are paginated. Unavailable or
+malformed data is UNKNOWN, never an empty map or an unblocked issue. The audit
+keeps other available results and exits 1 if any required data is unknown.
+
 Without arguments, scans every open issue labelled `wayfinder:map`. Passing
 one or more map issue numbers scopes the scan to those maps only.
 
@@ -58,11 +62,45 @@ MAP_LABEL = "wayfinder:map"
 TASK_COMMENT_RE = re.compile(r"^Task:\s*(.+)$", re.MULTILINE)
 
 
+class AuditError(Exception):
+    """A required part of the audit could not be established."""
+
+
 def gh_json(*args: str) -> object:
-    result = subprocess.run(
-        ["gh", *args], capture_output=True, text=True, check=True
-    )
-    return json.loads(result.stdout)
+    try:
+        result = subprocess.run(
+            ["gh", *args], capture_output=True, text=True, check=True
+        )
+        return json.loads(result.stdout)
+    except subprocess.CalledProcessError as error:
+        detail = " ".join((error.stderr or "GitHub request failed").splitlines())
+        raise AuditError(detail) from error
+    except (OSError, ValueError) as error:
+        raise AuditError(f"Cannot read GitHub response: {error}") from error
+
+
+def paged_items(endpoint: str) -> list[dict]:
+    pages = gh_json("api", endpoint, "--paginate", "--slurp")
+    if not isinstance(pages, list) or not pages or any(
+        not isinstance(page, list) or any(not isinstance(item, dict) for item in page)
+        for page in pages
+    ):
+        raise AuditError(f"Unexpected paginated response for {endpoint}")
+    return [item for page in pages for item in page]
+
+
+def issue_number(item: dict) -> int:
+    number = item.get("number")
+    if type(number) is not int or number <= 0:
+        raise AuditError("Issue response has no valid number")
+    return number
+
+
+def issue_state(item: dict) -> str:
+    state = item.get("state")
+    if state not in ("open", "closed"):
+        raise AuditError("Issue response has no valid state")
+    return state.upper()
 
 
 def wayfinder_type(labels: list[str]) -> str | None:
@@ -74,41 +112,61 @@ def wayfinder_type(labels: list[str]) -> str | None:
 
 def fetch_map_numbers(requested: list[str]) -> list[int]:
     if requested:
-        return [int(n.lstrip("#")) for n in requested]
-    data = gh_json(
-        "issue", "list", "--state", "open", "--label", MAP_LABEL,
-        "--json", "number",
+        try:
+            numbers = [int(n.lstrip("#")) for n in requested]
+        except ValueError as error:
+            raise AuditError("Map arguments must be positive issue numbers") from error
+        if any(n <= 0 for n in numbers):
+            raise AuditError("Map arguments must be positive issue numbers")
+        return numbers
+    data = paged_items(
+        f"repos/{{owner}}/{{repo}}/issues?state=open&labels={MAP_LABEL}&per_page=100"
     )
-    return [item["number"] for item in data]
+    return [issue_number(item) for item in data if "pull_request" not in item]
 
 
 def fetch_children(map_number: int) -> list[dict]:
-    # Sub-issues API; falls back to an empty list where sub-issues aren't
-    # enabled (task-list-based children aren't machine-readable here - the
-    # project's own issue-tracker-github.md documents the manual fallback).
-    try:
-        data = gh_json(
-            "api", f"repos/{{owner}}/{{repo}}/issues/{map_number}/sub_issues",
-            "--jq", "[.[] | {number, title, state, labels: [.labels[].name], assignees: [.assignees[].login]}]",
-        )
-    except subprocess.CalledProcessError:
-        return []
-    if not isinstance(data, list):
-        return []
-    # The REST sub_issues endpoint reports state lowercase ("open"/"closed"),
-    # unlike `gh issue view --json state` (GraphQL-backed, uppercase) used
-    # elsewhere in this script - normalize here so every comparison below
-    # can assume the same casing.
+    data = paged_items(
+        f"repos/{{owner}}/{{repo}}/issues/{map_number}/sub_issues?per_page=100"
+    )
+    children = []
     for item in data:
-        item["state"] = item["state"].upper()
-    return data
+        labels, assignees = item.get("labels"), item.get("assignees")
+        if (
+            not isinstance(item.get("title"), str)
+            or not isinstance(labels, list)
+            or not isinstance(assignees, list)
+        ):
+            raise AuditError("Incomplete child issue metadata")
+        if any(
+            not isinstance(label, dict) or not isinstance(label.get("name"), str)
+            for label in labels
+        ):
+            raise AuditError("Invalid child issue labels")
+        if any(
+            not isinstance(user, dict) or not isinstance(user.get("login"), str)
+            for user in assignees
+        ):
+            raise AuditError("Invalid child issue assignees")
+        children.append({
+            "number": issue_number(item), "title": item["title"],
+            "state": issue_state(item), "labels": [label["name"] for label in labels],
+            "assignees": [user["login"] for user in assignees],
+        })
+    return children
 
 
 def fetch_detail(number: int) -> dict:
-    return gh_json(
-        "issue", "view", str(number),
-        "--json", "number,title,state,labels,assignees,comments,body",
-    )
+    detail = gh_json("api", f"repos/{{owner}}/{{repo}}/issues/{number}")
+    if (
+        not isinstance(detail, dict) or "body" not in detail
+        or not isinstance(detail["body"], (str, type(None)))
+    ):
+        raise AuditError("Invalid issue body")
+    comments = paged_items(f"repos/{{owner}}/{{repo}}/issues/{number}/comments?per_page=100")
+    if any(not isinstance(comment.get("body"), str) for comment in comments):
+        raise AuditError("Invalid issue comment")
+    return {**detail, "comments": comments}
 
 
 def has_task_comment(detail: dict) -> bool:
@@ -119,22 +177,21 @@ def has_task_comment(detail: dict) -> bool:
 
 
 def open_blocker_count(number: int) -> int:
-    # issue_dependencies_summary.blocked_by is a count of open blockers, not
-    # a list of their numbers - good enough to gate FRONTIER vs BLOCKED here.
+    blockers = paged_items(
+        f"repos/{{owner}}/{{repo}}/issues/{number}/dependencies/blocked_by?per_page=100"
+    )
+    return sum(issue_state(blocker) == "OPEN" for blocker in blockers)
+
+
+def report_map(map_number: int, hide_resolved: bool) -> bool:
     try:
-        count = gh_json(
-            "api", f"repos/{{owner}}/{{repo}}/issues/{number}",
-            "--jq", ".issue_dependencies_summary.blocked_by // 0",
-        )
-    except subprocess.CalledProcessError:
-        return 0
-    return int(count) if isinstance(count, int) else 0
-
-
-def report_map(map_number: int, hide_resolved: bool) -> None:
-    children = fetch_children(map_number)
+        children = fetch_children(map_number)
+    except AuditError as error:
+        print(f"\n== map #{map_number} ==\n[UNKNOWN ] Children unavailable: {error}")
+        return False
     if not children:
-        return
+        return True
+    complete = True
 
     decision_children = [c for c in children if wayfinder_type([l for l in c["labels"]]) in DECISION_TYPES]
     task_children = [c for c in children if TASK_LABEL in c["labels"]]
@@ -150,19 +207,28 @@ def report_map(map_number: int, hide_resolved: bool) -> None:
     for c in decision_children:
         ttype = wayfinder_type(c["labels"])
         if c["state"] != "CLOSED":
+            dependency_error = ""
             if PARKED_LABEL in c["labels"]:
                 label = "PARKED"
             elif c.get("assignees"):
                 label = "CLAIMED"
-            elif open_blocker_count(c["number"]) > 0:
-                label = "BLOCKED"
             else:
-                label = "FRONTIER"
+                try:
+                    label = "BLOCKED" if open_blocker_count(c["number"]) > 0 else "FRONTIER"
+                except AuditError as error:
+                    label = "UNKNOWN"
+                    complete = False
+                    dependency_error = f" - dependencies unavailable: {error}"
             unresolved_lines.append(
-                f"[{label:8}] issue #{c['number']} - {c['title']} ({ttype})"
+                f"[{label:8}] issue #{c['number']} - {c['title']} ({ttype}){dependency_error}"
             )
         elif ttype in NEEDS_TASK_FIELD_TYPES:
-            detail = fetch_detail(c["number"])
+            try:
+                detail = fetch_detail(c["number"])
+            except AuditError as error:
+                complete = False
+                no_task_lines.append(f"[UNKNOWN ] Follow-up for issue #{c['number']} - {c['title']}: {error}")
+                continue
             if not has_task_comment(detail):
                 no_task_lines.append(
                     f"[NO-TASK ] issue #{c['number']} - {c['title']} ({ttype}) "
@@ -170,7 +236,7 @@ def report_map(map_number: int, hide_resolved: bool) -> None:
                 )
 
     if not unresolved_lines and not no_task_lines and not task_children:
-        return
+        return complete
 
     print(f"\n== map #{map_number} ==")
     for line in unresolved_lines:
@@ -186,15 +252,27 @@ def report_map(map_number: int, hide_resolved: bool) -> None:
             state_display = "closed" if c["state"] == "CLOSED" else status_display
             print(f"[{'TRIAGE':8}] issue #{c['number']:<4} - {c['title']} - {state_display}")
 
+    return complete
 
-def main() -> None:
+
+def main() -> int:
     args = sys.argv[1:]
     hide_resolved = "--no-resolved" in args or "--nr" in args
     requested = [a for a in args if a not in ("--no-resolved", "--nr")]
 
-    for map_number in fetch_map_numbers(requested):
-        report_map(map_number, hide_resolved)
+    try:
+        maps = fetch_map_numbers(requested)
+    except AuditError as error:
+        print(f"[UNKNOWN ] Map listing unavailable: {error}")
+        print("Audit INCOMPLETE: required data unavailable.")
+        return 1
+    complete = True
+    for map_number in maps:
+        if not report_map(map_number, hide_resolved):
+            complete = False
+    print("\nAudit complete." if complete else "\nAudit INCOMPLETE: UNKNOWN results are not actionable.")
+    return 0 if complete else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

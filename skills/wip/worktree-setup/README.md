@@ -24,7 +24,7 @@ Same command, plain text arguments this skill's own `SKILL.md` parses, not separ
 | Command | Does |
 |---|---|
 | `/worktree-setup` | Set up the worktree: apply the `.worktree-setup` manifest, or find what's missing and write one if the project has none yet. |
-| `/worktree-setup check` | Read-only (`scripts/finish-check.sh`). Reports whether the worktree can be removed without losing work: uncommitted changes, commits not yet in the base branch, gitignored files that neither a manifest `link` nor `build` entry covers, stash entries from the branch. |
+| `/worktree-setup check` | Read-only (`scripts/finish-check.sh`). Reports whether the worktree can be removed without losing work: uncommitted changes, commits not yet in the base branch, all gitignored paths, including links and generated output whose preservation or reproducibility needs human review, stash entries from the branch. |
 | `/worktree-setup finish` | Walks the whole close-out, each step only after confirmation: fast-forward merge into the base branch, the check above, then removing the worktree and branch here, or handing off to the tool that created it. Never pushes, rebases or forces anything. |
 | `/worktree-setup help` | Read-only, no side effects. Lists these modes with a one-line summary each, points here for full detail. |
 

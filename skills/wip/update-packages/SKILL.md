@@ -19,9 +19,9 @@ This skill bundles `scripts/update-packages.mjs` - a self-contained script
 
 | Mode | Changes | Report |
 |---|---|---|
-| `--dry-run` | nothing; command gates are skipped, read-only gates run | **Plan** |
+| `--dry-run` | writes a report; command gates are skipped, discovery and read-only gates run | **Plan** |
 | (none) | applies safe patch updates, then runs every gate | **Plan** (manual work still to do) |
-| `--verify [--base <ref>]` | nothing; runs every gate against the final state, lists changed packages from the lockfile diff against the base (default: merge-base with `origin/HEAD`, else `main`/`master`) | **Result** with QA checklist |
+| `--verify [--base <ref>]` | does not apply dependency updates; writes a report and runs every gate against the final state, lists changed packages from the lockfile diff against the base (default: merge-base with `origin/HEAD`, else `main`/`master`) | **Result** with QA checklist |
 
 - If the target project already wires it up (e.g. `packages:check`/
   `packages:update`/`packages:verify` scripts in `package.json` pointing at
@@ -39,7 +39,16 @@ This skill bundles `scripts/update-packages.mjs` - a self-contained script
 `--include <name>` (repeatable, any mode) runs a manifest command that has
 `requires` - see below.
 
-Every mode runs all gates, records each as `passed` / `failed` /
+Discovery must return a valid dependency report before any update or verification
+command runs. An unavailable command, malformed report, or unexpected exit status
+stops the run with a nonzero exit; it does not mean no packages are outdated.
+A failed patch update makes the whole run fail even if every later gate passes.
+Successful patches are left in place for review; there is no automatic rollback.
+Verification commands run as configured and may write caches, generated files, or
+source changes. Review their side effects and the working-tree diff; `--verify`
+promises no automatic dependency updates, not a read-only working tree.
+
+After successful discovery, every mode runs all gates, records each as `passed` / `failed` /
 `skipped (reason)`, and exits non-zero if any failed. A gate that could not
 run is `skipped`, never `passed` - don't describe a skipped gate as verified.
 
