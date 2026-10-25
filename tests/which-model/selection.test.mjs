@@ -110,6 +110,29 @@ for (const filter of ['unknown', '']) test(`invalid provider ${JSON.stringify(fi
   assert.equal(r.result.status, 'needs-confirmation');
 });
 
+for (const filter of ['claude,', ',claude', 'claude,,openrouter']) {
+  test(`an empty element inside a nonempty provider filter ${JSON.stringify(filter)} requires clarification`, (t) => {
+    const r = run(t, { args: ['--provider', filter] });
+    assert.equal(r.status, 2);
+    assert.equal(r.result.status, 'needs-confirmation');
+    assert.match(r.result.reason, /[Ee]mpty provider value/);
+  });
+}
+
+test('a blank repeated --provider flag beside a valid one requires clarification', (t) => {
+  const r = run(t, { args: ['--provider', '', '--provider', 'claude'] });
+  assert.equal(r.status, 2);
+  assert.equal(r.result.status, 'needs-confirmation');
+  assert.match(r.result.reason, /[Ee]mpty provider value/);
+});
+
+test('a malformed profile field with a trailing comma requires clarification, not a guessed default', (t) => {
+  const r = run(t, { profile: 'Default: claude,\nOn-request:\nAvailable: claude\n' });
+  assert.equal(r.status, 2);
+  assert.equal(r.result.status, 'needs-confirmation');
+  assert.match(r.result.reason, /[Ee]mpty provider value/);
+});
+
 test('legacy profiles require explicit migration and are not rewritten', (t) => {
   const r = run(t, { profile: 'Claude (Anthropic)\nChatGPT (OpenAI)\n' });
   assert.equal(r.status, 2);

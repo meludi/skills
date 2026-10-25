@@ -51,11 +51,18 @@ def load_catalog(path):
 
 
 def provider_list(value, aliases):
+    # A wholly blank value is a deliberate empty selection (an unset profile
+    # field, or an unset filter - the latter still rejected downstream for
+    # requiring at least one provider). A nonempty value with any blank
+    # element (leading/trailing/repeated commas) is malformed input, not a
+    # deliberate empty one, and must not silently lose that element.
+    if not value.strip():
+        return []
     result = []
     for item in value.split(","):
         name = item.strip().casefold()
         if not name:
-            continue
+            raise ValueError("Empty provider value in a nonempty provider filter")
         if name not in aliases:
             raise ValueError(f"Unknown provider: {item.strip()}")
         if aliases[name] not in result:
