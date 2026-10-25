@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   categorizeUpdates,
@@ -12,12 +13,15 @@ import {
   evaluateOverrides,
   exitCode,
   findPeerBlockers,
+  MANIFEST_KEYS,
+  matchGroups,
   parseJsonOutput,
   planPreCommitChecks,
   renderReport,
   resolveCommands,
-  toInvocation,
   satisfies,
+  toInvocation,
+  validateManifest,
 } from '../../skills/wip/update-packages/scripts/update-packages.mjs';
 
 test('categorizeUpdates sorts outdated packages into patch, minor and major', () => {
@@ -288,13 +292,6 @@ test('resolveCommands lets the manifest override, disable and add commands', () 
   );
 });
 
-test('resolveCommands rejects malformed manifest entries', () => {
-  assert.throws(
-    () => resolveCommands({ scripts: {}, manifest: { commands: { build: { cmd: 'x' } } } }),
-    /update-packages.json: commands.build/,
-  );
-});
-
 const INSTALLED = {
   eslint: '9.39.1',
   react: '19.2.1',
@@ -544,4 +541,253 @@ test('evaluateOverrides checks both files when the pnpm version is unknown', () 
       detail: '1 override(s) bounded; pnpm version unknown, override location not checked',
     },
   );
+});
+
+const MANIFEST = {
+  $schema: './.agents/skills/update-packages/references/update-packages.schema.json',
+  commands: {
+    'test:int': { run: 'pnpm test:int', requires: 'local storage adapter' },
+    'test:e2e': 'pnpm test:e2e',
+  },
+  groups: [
+    {
+      name: 'image pipeline',
+      match: ['sharp', '@img/*'],
+      surfaces: ['media upload'],
+      checks: ['test:int'],
+      qa: ['Upload a JPG and check all generated sizes'],
+    },
+  ],
+  always: { checks: ['test:e2e'], qa: ['Log in to the admin panel'] },
+};
+
+test('validateManifest accepts a complete manifest', () => {
+  assert.deepEqual(validateManifest(MANIFEST), []);
+  assert.deepEqual(validateManifest({}), []);
+});
+
+test('validateManifest reports every problem with its path', () => {
+  assert.deepEqual(
+    validateManifest({
+      command: {},
+      commands: { build: { cmd: 'x' } },
+      groups: [
+        { name: 'a', match: [], checks: ['test:int'], extra: 1 },
+        { name: 'a', match: ['x'], qa: 'not a list' },
+        { match: ['y'] },
+      ],
+      always: { match: ['z'] },
+    }),
+    [
+      'unknown key "command"',
+      'commands.build must be a string, false, or { "run": "...", "requires"?: "..." }',
+      'groups[0].match must be a non-empty list of package names or globs',
+      'groups[0].checks: "test:int" is not a key of commands',
+      'groups[0]: unknown key "extra"',
+      'groups[1].name "a" is used twice',
+      'groups[1].qa must be a list of strings',
+      'groups[2].name must be a non-empty string',
+      'always: unknown key "match"',
+    ],
+  );
+});
+
+test('validateManifest rejects wrongly typed sections instead of crashing', () => {
+  assert.deepEqual(validateManifest({ commands: [], groups: {}, always: 'x' }), [
+    'commands must be an object',
+    'groups must be a list',
+    'always must be an object',
+  ]);
+});
+
+test('matchGroups maps changed packages to groups and lists the ones no group covers', () => {
+  const manifest = {
+    groups: [
+      { name: 'image pipeline', match: ['sharp', '@img/*'] },
+      { name: 'auth', match: ['next-auth'] },
+      { name: 'react', match: ['react', 'react-*'] },
+    ],
+  };
+  assert.deepEqual(
+    matchGroups(manifest, ['@img/sharp-darwin-arm64', 'sharp', 'react-dom', 'left-pad']),
+    {
+      matched: [
+        { group: manifest.groups[0], packages: ['@img/sharp-darwin-arm64', 'sharp'] },
+        { group: manifest.groups[2], packages: ['react-dom'] },
+      ],
+      unmatched: ['left-pad'],
+    },
+  );
+});
+
+test('matchGroups reports nothing as unmatched when the manifest defines no groups', () => {
+  assert.deepEqual(matchGroups({}, ['left-pad']), { matched: [], unmatched: [] });
+  assert.deepEqual(matchGroups(null, ['left-pad']), { matched: [], unmatched: [] });
+});
+
+const GROUP_MANIFEST = {
+  commands: {
+    'test:int': { run: 'pnpm test:int', requires: 'local storage adapter' },
+    'test:auth': 'pnpm test:auth',
+    'test:e2e': 'pnpm test:e2e',
+    'lint:md': 'pnpm lint:md',
+  },
+  groups: [
+    { name: 'image pipeline', match: ['sharp'], checks: ['test:int'] },
+    { name: 'auth', match: ['next-auth'], checks: ['test:auth'] },
+  ],
+  always: { checks: ['test:e2e'] },
+};
+const STANDARD_GATE_COUNT = 4; // typecheck, lint, test, build
+const extras = (commands) => commands.slice(STANDARD_GATE_COUNT);
+
+test('resolveCommands runs group checks only for matched groups', () => {
+  assert.deepEqual(
+    extras(resolveCommands({ scripts: {}, manifest: GROUP_MANIFEST, matchedGroups: ['auth'] })),
+    [
+      {
+        name: 'test:int',
+        skip: 'not needed: no changed package in image pipeline',
+        notNeeded: true,
+      },
+      { name: 'test:auth', run: 'pnpm test:auth' },
+      { name: 'test:e2e', run: 'pnpm test:e2e' },
+      { name: 'lint:md', run: 'pnpm lint:md' },
+    ],
+  );
+});
+
+test('resolveCommands only runs a requires command named in --include', () => {
+  const matchedGroups = ['image pipeline'];
+  assert.deepEqual(
+    extras(resolveCommands({ scripts: {}, manifest: GROUP_MANIFEST, matchedGroups }))[0],
+    {
+      name: 'test:int',
+      run: 'pnpm test:int',
+      requires: 'local storage adapter',
+      neededBy: ['image pipeline'],
+    },
+  );
+  assert.deepEqual(
+    extras(
+      resolveCommands({
+        scripts: {},
+        manifest: GROUP_MANIFEST,
+        matchedGroups,
+        include: ['test:int'],
+      }),
+    )[0],
+    { name: 'test:int', run: 'pnpm test:int' },
+  );
+});
+
+test('resolveCommands rejects --include names that are not requires commands', () => {
+  assert.throws(
+    () => resolveCommands({ scripts: {}, manifest: GROUP_MANIFEST, include: ['test:auth'] }),
+    /--include test:auth: no command with "requires" by that name/,
+  );
+});
+
+const REPORT_MANIFEST = {
+  groups: [
+    {
+      name: 'image pipeline',
+      match: ['sharp'],
+      surfaces: ['media upload', 'generated image sizes'],
+      qa: ['Upload a JPG and check all generated sizes'],
+    },
+  ],
+  always: { qa: ['Log in to the admin panel'] },
+};
+const REPORT_GROUPS = {
+  matched: [{ group: REPORT_MANIFEST.groups[0], packages: ['sharp'] }],
+  unmatched: ['left-pad'],
+};
+
+test('a Result report builds its checklist from the matched groups and always', () => {
+  const report = renderReport({
+    ...REPORT_BASE,
+    mode: 'result',
+    modeLabel: 'verify',
+    changes: { kind: 'lockfile', entries: [] },
+    gates: [
+      {
+        name: 'test:int',
+        status: 'skipped',
+        reason: 'not needed: no changed package in auth',
+        notNeeded: true,
+      },
+    ],
+    manifest: REPORT_MANIFEST,
+    groups: REPORT_GROUPS,
+  });
+  assert.match(
+    report,
+    /### image pipeline\n\nChanged: `sharp`\. Surfaces: media upload, generated image sizes\.\n\n- \[ \] Upload a JPG and check all generated sizes/,
+  );
+  assert.match(report, /### Always\n\n- \[ \] Log in to the admin panel/);
+  assert.match(report, /## Changed packages without a group\n\n.*\n\n- `left-pad`/);
+  assert.doesNotMatch(report, /- \[ \] `test:int`/);
+  assert.match(report, /\| test:int \| skipped \(not needed: no changed package in auth\) \|/);
+});
+
+test('a Plan report previews the affected groups without checkboxes', () => {
+  const report = renderReport({
+    ...REPORT_BASE,
+    mode: 'plan',
+    modeLabel: 'dry run',
+    changes: { kind: 'patches', planned: [] },
+    gates: [],
+    manifest: REPORT_MANIFEST,
+    groups: REPORT_GROUPS,
+  });
+  assert.match(
+    report,
+    /## Affected groups \(pending updates\)\n\n- \*\*image pipeline\*\*: `sharp` - media upload, generated image sizes/,
+  );
+  assert.doesNotMatch(report, /- \[ \]/);
+});
+
+test('the JSON schema knows the same manifest keys as the script', () => {
+  const schema = JSON.parse(
+    readFileSync(
+      new URL(
+        '../../skills/wip/update-packages/references/update-packages.schema.json',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  );
+  const keys = (properties) => Object.keys(properties).sort();
+  assert.deepEqual(keys(schema.properties), [...MANIFEST_KEYS.root].sort());
+  assert.deepEqual(keys(schema.$defs.group.properties), [...MANIFEST_KEYS.group].sort());
+  assert.deepEqual(keys(schema.properties.always.properties), [...MANIFEST_KEYS.always].sort());
+});
+
+test('resolveCommands runs an included command even when its group did not match', () => {
+  assert.deepEqual(
+    extras(
+      resolveCommands({
+        scripts: {},
+        manifest: GROUP_MANIFEST,
+        matchedGroups: [],
+        include: ['test:int'],
+      }),
+    )[0],
+    { name: 'test:int', run: 'pnpm test:int' },
+  );
+});
+
+test('a Plan report calls packages without a group pending, not changed', () => {
+  const report = renderReport({
+    ...REPORT_BASE,
+    mode: 'plan',
+    modeLabel: 'dry run',
+    changes: { kind: 'patches', planned: [] },
+    gates: [],
+    manifest: REPORT_MANIFEST,
+    groups: REPORT_GROUPS,
+  });
+  assert.match(report, /## Pending updates without a group/);
+  assert.doesNotMatch(report, /Changed packages without a group/);
 });

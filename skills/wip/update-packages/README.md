@@ -26,6 +26,7 @@ could not run, and leaves the final sign-off to a human checklist.
 | `scripts/update-packages.mjs` | Self-contained script - runs `pnpm outdated`/`pnpm audit`, categorizes updates (patch/minor/major), auto-applies safe patches, and runs every verification gate (peer blockers, typecheck, lint, read-only pre-commit, tests, build, prod/dev audit, override bounds, `@types/node` vs `engines.node`). Writes a **Plan** report (`--dry-run` or patch pass) or, with `--verify` after the manual work, a **Result** report with the lockfile diff and a QA checklist. Skipped gates are reported as skipped, never as passed; exits non-zero if any gate fails. No dependency on anything else in this skill or the target project. |
 | `SKILL.md` | Step-by-step workflow for everything the script doesn't do: fixing misplaced `pnpm-workspace.yaml` overrides, caret/tilde/exact version choices, updating dependency groups together, resolving peer blockers before majors, removing overrides one at a time, fixing TypeScript errors the updates introduced, and the PR sign-off. |
 | `references/reference.md` | Worked examples (illustrative, not instructions) from past update cycles. |
+| `references/update-packages.schema.json` | JSON schema for a project's optional `update-packages.json` (commands, groups, always). |
 
 ## Install
 
@@ -48,9 +49,12 @@ pnpm, git (for `--verify`) and npm (for the peer pre-flight registry
 lookup). Everything else is optional: the script detects typecheck, lint,
 test and build commands from `package.json` scripts and lint-staged from its
 JSON config, and reports a gate as `skipped (reason)` when the project has
-no such command. An optional `update-packages.json` at the project root pins
-commands, disables gates, and marks commands that need external
-prerequisites so they are never run automatically (see `SKILL.md` Step 0).
+no such command. An optional `update-packages.json` at the project root
+(JSON schema in `references/update-packages.schema.json`) pins commands,
+disables gates, marks commands that need external prerequisites so they
+only run with `--include`, and groups packages into project areas whose
+checks run and whose QA items land in the checklist only when one of their
+packages changed (see `SKILL.md` Step 0).
 
 ## Wiring the script into a project (optional)
 

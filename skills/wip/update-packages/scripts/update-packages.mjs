@@ -410,36 +410,167 @@ function detectCommand(name, scripts, hasTsconfig) {
   }
 }
 
-function fromManifest(name, entry) {
+const COMMAND_SHAPE = 'must be a string, false, or { "run": "...", "requires"?: "..." }';
+
+const isCommandEntry = (entry) =>
+  entry === false ||
+  typeof entry === 'string' ||
+  (typeof entry?.run === 'string' &&
+    (entry.requires === undefined || typeof entry.requires === 'string') &&
+    Object.keys(entry).every((key) => key === 'run' || key === 'requires'));
+
+// Entries are already checked by validateManifest.
+function fromManifest(entry) {
   if (entry === false) return { skip: `disabled in ${MANIFEST_FILE}` };
   if (typeof entry === 'string') return { run: entry };
-  if (entry && typeof entry.run === 'string') {
-    return typeof entry.requires === 'string'
-      ? { run: entry.run, requires: entry.requires }
-      : { run: entry.run };
+  return entry.requires ? { run: entry.run, requires: entry.requires } : { run: entry.run };
+}
+
+// Keys the manifest accepts; references/update-packages.schema.json mirrors these.
+export const MANIFEST_KEYS = {
+  root: ['$schema', 'commands', 'groups', 'always'],
+  group: ['name', 'match', 'surfaces', 'checks', 'qa'],
+  always: ['checks', 'qa'],
+};
+
+const isStringList = (value) =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string' && item.trim());
+
+function validateSection(path, section, keys, commandNames, errors) {
+  if (section.surfaces !== undefined && !isStringList(section.surfaces)) {
+    errors.push(`${path}.surfaces must be a list of strings`);
   }
-  throw new Error(
-    `${MANIFEST_FILE}: commands.${name} must be a string, false, or { "run": "...", "requires"?: "..." }`,
-  );
+  if (section.checks !== undefined) {
+    if (!isStringList(section.checks)) errors.push(`${path}.checks must be a list of strings`);
+    else {
+      for (const check of section.checks) {
+        if (!commandNames.includes(check)) {
+          errors.push(`${path}.checks: "${check}" is not a key of commands`);
+        }
+      }
+    }
+  }
+  if (section.qa !== undefined && !isStringList(section.qa)) {
+    errors.push(`${path}.qa must be a list of strings`);
+  }
+  for (const key of Object.keys(section)) {
+    if (!keys.includes(key)) errors.push(`${path}: unknown key "${key}"`);
+  }
+}
+
+/**
+ * Every problem in an `update-packages.json`, each prefixed with its path.
+ * Group `checks` may only name keys of `commands` - never free shell.
+ */
+export function validateManifest(manifest) {
+  const errors = [];
+  for (const key of Object.keys(manifest)) {
+    if (!MANIFEST_KEYS.root.includes(key)) errors.push(`unknown key "${key}"`);
+  }
+  // Wrongly typed sections can't be walked; report them and stop.
+  const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value);
+  const shapeErrors = [
+    manifest.commands !== undefined && !isObject(manifest.commands) && 'commands must be an object',
+    manifest.groups !== undefined && !Array.isArray(manifest.groups) && 'groups must be a list',
+    manifest.always !== undefined && !isObject(manifest.always) && 'always must be an object',
+  ].filter(Boolean);
+  if (shapeErrors.length) return [...errors, ...shapeErrors];
+
+  const commands = manifest.commands ?? {};
+  for (const [name, entry] of Object.entries(commands)) {
+    if (!isCommandEntry(entry)) errors.push(`commands.${name} ${COMMAND_SHAPE}`);
+  }
+  const commandNames = Object.keys(commands);
+
+  const seen = new Set();
+  (manifest.groups ?? []).forEach((group, i) => {
+    const path = `groups[${i}]`;
+    if (!isObject(group)) {
+      errors.push(`${path} must be an object`);
+      return;
+    }
+    if (typeof group.name !== 'string' || !group.name.trim()) {
+      errors.push(`${path}.name must be a non-empty string`);
+    } else if (seen.has(group.name)) {
+      errors.push(`${path}.name "${group.name}" is used twice`);
+    } else seen.add(group.name);
+    if (!isStringList(group.match) || !group.match.length) {
+      errors.push(`${path}.match must be a non-empty list of package names or globs`);
+    }
+    validateSection(path, group, MANIFEST_KEYS.group, commandNames, errors);
+  });
+  if (manifest.always) {
+    validateSection('always', manifest.always, MANIFEST_KEYS.always, commandNames, errors);
+  }
+  return errors;
+}
+
+/**
+ * Which manifest groups the changed packages fall into. `match` entries are
+ * package names or globs (`@img/*`). Unmatched packages are only reported
+ * when the manifest defines groups at all - a warning, never a failure.
+ */
+export function matchGroups(manifest, changedPackages) {
+  const groups = manifest?.groups ?? [];
+  const covered = new Set();
+  const matched = [];
+  for (const group of groups) {
+    const patterns = group.match.map(globToRegExp);
+    const packages = changedPackages.filter((pkg) => patterns.some((re) => re.test(pkg)));
+    packages.forEach((pkg) => covered.add(pkg));
+    if (packages.length) matched.push({ group, packages });
+  }
+  const unmatched = groups.length ? changedPackages.filter((pkg) => !covered.has(pkg)) : [];
+  return { matched, unmatched };
 }
 
 /**
  * The commands behind the typecheck/lint/test/build gates, plus any extra
  * commands from `update-packages.json`. The manifest wins over
- * auto-detection; a command with `requires` (external prerequisites such as
- * a disposable database or a test account) is never run automatically.
+ * auto-detection. An extra command named in some group's `checks` runs only
+ * when that group (or `always`) matched; one no group names always runs. A
+ * command with `requires` (external prerequisites such as a disposable
+ * database or a test account) runs only when named in `include`.
  */
-export function resolveCommands({ scripts = {}, manifest, hasTsconfig }) {
+export function resolveCommands({
+  scripts = {},
+  manifest,
+  hasTsconfig,
+  matchedGroups = [],
+  include = [],
+}) {
   const configured = manifest?.commands || {};
+  for (const name of include) {
+    if (typeof configured[name]?.requires !== 'string') {
+      throw new Error(`--include ${name}: no command with "requires" by that name`);
+    }
+  }
   const standard = ['typecheck', 'lint', 'test', 'build'];
   const extra = Object.keys(configured).filter((name) => !standard.includes(name));
-  return [...standard, ...extra].map((name) => ({
-    name,
-    ...(name in configured
-      ? fromManifest(name, configured[name])
-      : detectCommand(name, scripts, hasTsconfig)),
-  }));
+  const always = manifest?.always?.checks ?? [];
+
+  return [...standard, ...extra].map((name) => {
+    if (!(name in configured)) return { name, ...detectCommand(name, scripts, hasTsconfig) };
+    const command = fromManifest(configured[name]);
+    // An explicit --include wins over group matching.
+    if (include.includes(name)) return { name, run: command.run };
+    const owners = (manifest.groups ?? []).filter((g) => g.checks?.includes(name));
+    const neededBy = [
+      ...owners.filter((g) => matchedGroups.includes(g.name)).map((g) => g.name),
+      ...(always.includes(name) ? ['always'] : []),
+    ];
+    if (owners.length && !neededBy.length) {
+      const groups = owners.map((g) => g.name).join(', ');
+      return { name, skip: `not needed: no changed package in ${groups}`, notNeeded: true };
+    }
+    return command.requires && neededBy.length
+      ? { name, ...command, neededBy }
+      : { name, ...command };
+  });
 }
+
+// Peer range the installed version demonstrably misses (unknown ranges don't count).
+const misses = (version, range) => Boolean(version) && satisfies(version, range) === false;
 
 /**
  * For each pending major: peers the new version needs that the installed
@@ -447,9 +578,6 @@ export function resolveCommands({ scripts = {}, manifest, hasTsconfig }) {
  * new version. Ranges the matcher can't interpret are left out rather than
  * guessed. Recomputed every run - nothing is cached between runs.
  */
-// Peer range the installed version demonstrably misses (unknown ranges don't count).
-const misses = (version, range) => Boolean(version) && satisfies(version, range) === false;
-
 export function findPeerBlockers({ majors, installed, dependents }) {
   return majors.map(({ pkg, latest, peerDependencies = {} }) => {
     const blockedBy = peerDependencies === null ? ['registry lookup failed'] : [];
@@ -612,19 +740,60 @@ function renderFailureOutput(gates) {
     .join('\n\n')}`;
 }
 
-function renderChecklist(gates) {
+const checkboxes = (items) => items.map((item) => `- [ ] ${item}`).join('\n');
+const packageList = (packages) => packages.map((pkg) => `\`${pkg}\``).join(', ');
+
+function groupSections(manifest, groups) {
+  return groups.matched.map(({ group, packages }) => {
+    const surfaces = group.surfaces?.length ? ` Surfaces: ${group.surfaces.join(', ')}.` : '';
+    const fallback = group.surfaces?.length
+      ? 'Smoke test the surfaces above'
+      : 'Check what uses these packages';
+    const items = checkboxes(group.qa?.length ? group.qa : [fallback]);
+    return `### ${group.name}\n\nChanged: ${packageList(packages)}.${surfaces}\n\n${items}`;
+  });
+}
+
+function renderChecklist(gates, manifest, groups) {
   const skipped = gates
-    .filter((g) => g.status === 'skipped')
+    .filter((g) => g.status === 'skipped' && !g.notNeeded)
     .map((g) => `- [ ] \`${g.name}\` run manually or accepted as skipped: ${g.reason}`);
-  return `## QA checklist
+  const sections = [
+    `## QA checklist
 
 Copy into the PR description. Items stay open until the user confirms them.
 
 - [ ] All gates above passed, or each failure is explained in the PR
 ${skipped.join('\n')}${skipped.length ? '\n' : ''}- [ ] Changelog impact reviewed: does any change need a CHANGELOG entry (user-visible behavior, supported runtime, security fix)?
 - [ ] Runtime smoke test of the surfaces the changed packages touch (types and tests don't cover runtime-only breakage)
-- [ ] External services (storage, mail, payment, ...) checked only against a test environment, never production
-- [ ] Sign-off: user confirmed the checks above`;
+- [ ] External services (storage, mail, payment, ...) checked only against a test environment, never production`,
+    ...groupSections(manifest, groups),
+  ];
+  const always = manifest?.always?.qa ?? [];
+  if (always.length) {
+    sections.push(`### Always\n\n${checkboxes(always)}`);
+  }
+  sections.push('### Sign-off\n\n- [ ] Sign-off: user confirmed the checks above');
+  return sections.join('\n\n');
+}
+
+// Plan only: which groups the pending updates would touch, without checkboxes.
+function renderAffectedGroups(manifest, groups) {
+  if (!groups.matched.length) return '';
+  const lines = groups.matched.map(({ group, packages }) => {
+    const surfaces = group.surfaces ?? [];
+    return `- **${group.name}**: ${packageList(packages)}${surfaces.length ? ` - ${surfaces.join(', ')}` : ''}`;
+  });
+  return `## Affected groups (pending updates)\n\n${lines.join('\n')}`;
+}
+
+function renderUnmatched(unmatched, plan) {
+  if (!unmatched.length) return '';
+  return `## ${plan ? 'Pending updates' : 'Changed packages'} without a group
+
+No group in ${MANIFEST_FILE} matches these, so no group checks or QA items cover them. Add them to a group, or accept that only the general checks apply.
+
+${unmatched.map((pkg) => `- \`${pkg}\``).join('\n')}`;
 }
 
 /**
@@ -642,6 +811,8 @@ export function renderReport({
   peerRows,
   overrideFindings,
   auditDetails,
+  manifest = null,
+  groups = { matched: [], unmatched: [] },
 }) {
   const plan = mode === 'plan';
   const sections = [
@@ -666,7 +837,9 @@ export function renderReport({
   sections.push(renderSecurity(auditDetails));
   sections.push(renderOverrideFindings(overrideFindings));
   sections.push(renderFailureOutput(gates));
-  if (!plan) sections.push(renderChecklist(gates));
+  if (plan) sections.push(renderAffectedGroups(manifest, groups));
+  sections.push(renderUnmatched(groups.unmatched, plan));
+  if (!plan) sections.push(renderChecklist(gates, manifest, groups));
   return `${sections.filter(Boolean).join('\n\n')}\n`;
 }
 
@@ -749,10 +922,11 @@ function installedVersion(name) {
 }
 
 class PackageUpdater {
-  constructor({ dryRun, verify, base }) {
+  constructor({ dryRun, verify, base, include }) {
     this.dryRun = dryRun;
     this.verify = verify;
     this.base = base;
+    this.include = include;
     this.packageJson = readJson('package.json') || {};
     this.timestamp = createTimestamp();
   }
@@ -773,6 +947,10 @@ class PackageUpdater {
     if (!existsSync(MANIFEST_FILE)) return null;
     const manifest = readJson(MANIFEST_FILE);
     if (!manifest) throw new Error(`${MANIFEST_FILE} is not valid JSON`);
+    const errors = validateManifest(manifest);
+    if (errors.length) {
+      throw new Error(`${MANIFEST_FILE} is invalid:\n${errors.map((e) => `  - ${e}`).join('\n')}`);
+    }
     return manifest;
   }
 
@@ -849,9 +1027,12 @@ class PackageUpdater {
     return { rows, gate: { name: 'peers', ...gate } };
   }
 
-  commandGate({ name, run: command, requires, skip }) {
-    if (skip) return { name, ...skipped(skip) };
-    if (requires) return { name, ...skipped(`requires ${requires}`) };
+  commandGate({ name, run: command, requires, skip, notNeeded, neededBy }) {
+    if (skip) return { name, ...skipped(skip), ...(notNeeded && { notNeeded }) };
+    if (requires) {
+      const by = neededBy ? ` (needed by ${neededBy.join(', ')})` : '';
+      return { name, ...skipped(`requires ${requires}; run with --include ${name}${by}`) };
+    }
     if (this.dryRun) return { name, ...skipped('dry run') };
     this.log(`Gate ${name}: ${command}`);
     const result = shell(command);
@@ -938,11 +1119,6 @@ class PackageUpdater {
 
   execute() {
     const manifest = this.readManifest();
-    const commands = resolveCommands({
-      scripts: this.packageJson.scripts,
-      manifest,
-      hasTsconfig: existsSync('tsconfig.json'),
-    });
 
     this.log('Checking outdated packages...');
     const outdated = this.checkOutdated();
@@ -961,6 +1137,25 @@ class PackageUpdater {
       modeLabel = 'patch pass (manual minor/major work still to do)';
       changes = { kind: 'patches', ...this.applyPatches(categories.safe) };
     }
+
+    // Result: what the lockfile says changed. Plan: what is pending.
+    const changedPackages =
+      changes.kind === 'lockfile'
+        ? [...new Set(changes.entries.map((e) => e.name))]
+        : [...categories.safe, ...categories.minor, ...categories.major].map((u) => u.pkg);
+    const groups = matchGroups(manifest, changedPackages);
+    if (groups.unmatched.length) {
+      this.log(
+        `Warning: no group covers ${this.verify ? 'changed' : 'pending'} ${groups.unmatched.join(', ')}`,
+      );
+    }
+    const commands = resolveCommands({
+      scripts: this.packageJson.scripts,
+      manifest,
+      hasTsconfig: existsSync('tsconfig.json'),
+      matchedGroups: groups.matched.map((m) => m.group.name),
+      include: this.include,
+    });
 
     this.log('Running gates...');
     const peers = this.peerGate(categories.major);
@@ -987,6 +1182,8 @@ class PackageUpdater {
       peerRows: peers.rows,
       overrideFindings: overrides.findings,
       auditDetails: audit.details,
+      manifest,
+      groups,
     });
 
     const directory = join(
@@ -1020,10 +1217,13 @@ Modes:
 Options:
   --base <ref>   Base for --verify (default: merge-base with origin/HEAD,
                  else main, else master)
+  --include <command>
+                 Run a manifest command that has "requires" (repeatable)
   --help         Show this help message
 
 Commands come from update-packages.json ("commands") when present, otherwise
-from package.json scripts. Exits non-zero if any gate fails.
+from package.json scripts. Group checks in update-packages.json run only when
+a changed package matches the group. Exits non-zero if any gate fails.
 `;
 
 function main() {
@@ -1032,14 +1232,27 @@ function main() {
     console.log(HELP);
     return 0;
   }
-  const baseIndex = args.indexOf('--base');
-  const base = baseIndex === -1 ? null : args[baseIndex + 1];
-  if (baseIndex !== -1 && (!base || base.startsWith('--'))) {
-    console.error('--base needs a git ref');
-    return 2;
+  let base = null;
+  const include = [];
+  let dryRun = false;
+  let verify = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--dry-run') dryRun = true;
+    else if (arg === '--verify') verify = true;
+    else if (arg === '--base' || arg === '--include') {
+      const value = args[++i];
+      if (!value || value.startsWith('--')) {
+        console.error(`${arg} needs a value`);
+        return 2;
+      }
+      if (arg === '--base') base = value;
+      else include.push(value);
+    } else {
+      console.error(`Unknown option ${arg} (see --help)`);
+      return 2;
+    }
   }
-  const dryRun = args.includes('--dry-run');
-  const verify = args.includes('--verify');
   if (dryRun && verify) {
     console.error('--dry-run and --verify are mutually exclusive');
     return 2;
@@ -1048,7 +1261,7 @@ function main() {
     console.error('--base only applies to --verify');
     return 2;
   }
-  return new PackageUpdater({ dryRun, verify, base }).execute();
+  return new PackageUpdater({ dryRun, verify, base, include }).execute();
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

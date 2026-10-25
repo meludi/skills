@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "update-packages.json",
+  "description": "Per-project configuration for the update-packages skill's script. The script validates the same rules itself.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "commands": {
+      "description": "Gate commands. Keys typecheck, lint, test and build replace auto-detection; other keys add gates.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/command" }
+    },
+    "groups": {
+      "description": "Areas of the project. A group matches when a changed package matches one of its patterns.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/group" }
+    },
+    "always": {
+      "description": "Checks and QA items that apply to every run.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "checks": { "$ref": "#/$defs/checks" },
+        "qa": { "$ref": "#/$defs/strings" }
+      }
+    }
+  },
+  "$defs": {
+    "strings": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "checks": {
+      "description": "Keys of commands to run when this group matches.",
+      "$ref": "#/$defs/strings"
+    },
+    "command": {
+      "oneOf": [
+        { "type": "string", "description": "Shell command to run." },
+        { "const": false, "description": "Disable this gate." },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["run"],
+          "properties": {
+            "run": { "type": "string" },
+            "requires": {
+              "type": "string",
+              "description": "External prerequisite. The command never runs automatically, only with --include <name>."
+            }
+          }
+        }
+      ]
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "match"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "match": {
+          "description": "Package names or globs, e.g. \"sharp\" or \"@img/*\". In a glob, * does not cross /.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "surfaces": { "$ref": "#/$defs/strings" },
+        "checks": { "$ref": "#/$defs/checks" },
+        "qa": { "$ref": "#/$defs/strings" }
+      }
+    }
+  }
+}

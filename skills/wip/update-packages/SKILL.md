@@ -36,6 +36,9 @@ This skill bundles `scripts/update-packages.mjs` - a self-contained script
   (`<path-to-this-skill>` is wherever this skill was installed, e.g.
   `.claude/skills/update-packages`.)
 
+`--include <name>` (repeatable, any mode) runs a manifest command that has
+`requires` - see below.
+
 Every mode runs all gates, records each as `passed` / `failed` /
 `skipped (reason)`, and exits non-zero if any failed. A gate that could not
 run is `skipped`, never `passed` - don't describe a skipped gate as verified.
@@ -51,27 +54,56 @@ run is `skipped`, never `passed` - don't describe a skipped gate as verified.
 
 Commands are auto-detected from `package.json` scripts (`lint:tsc`/
 `typecheck`/`type-check`, `lint`, `test:unit`/`test`, `build`) and run as
-they are. If a detected `test` or `build` script reaches an external
-service (database, storage, mail, payment) - common for integration tests
-and some framework builds - pin a safe command or mark it with `requires`
-in the manifest before the first run. A project can pin them in
-an optional `update-packages.json` at its root:
+they are. A project configures the rest in an optional
+`update-packages.json` at its root (schema:
+[`references/update-packages.schema.json`](references/update-packages.schema.json);
+the script validates the same rules and stops on an invalid file). The
+`$schema` path below assumes the default project install under
+`.agents/skills/`; adjust it if the skill lives elsewhere:
 
 ```json
 {
+  "$schema": "./.agents/skills/update-packages/references/update-packages.schema.json",
   "commands": {
     "typecheck": "pnpm tsc -b",
     "lint": false,
-    "test:int": "pnpm vitest run --project int",
-    "build": { "run": "pnpm build", "requires": "a disposable database in DATABASE_URL" }
-  }
+    "build": { "run": "pnpm build", "requires": "a disposable database in DATABASE_URL" },
+    "test:int": { "run": "pnpm test:int", "requires": "the local storage adapter" },
+    "test:e2e": "pnpm test:e2e"
+  },
+  "groups": [
+    {
+      "name": "image pipeline",
+      "match": ["sharp", "@img/*"],
+      "surfaces": ["media upload", "generated image sizes"],
+      "checks": ["test:int"],
+      "qa": ["Upload a JPG and a PNG, check all generated sizes"]
+    }
+  ],
+  "always": { "checks": ["test:e2e"], "qa": ["Log in to the admin panel"] }
 }
 ```
 
-A string replaces the detected command, `false` disables the gate, extra
-keys add gates, and a command with `requires` (external prerequisites) is
-never run automatically - it is reported as `skipped (requires ...)` and
-becomes a QA checklist item.
+- **`commands`**: a string replaces the detected command, `false` disables
+  the gate, other keys add gates. A command with `requires` (an external
+  prerequisite) never runs automatically: it is `skipped (requires ...)` and
+  a QA item, unless the run names it with `--include <name>` - an explicit
+  include runs it even when no group asked for it.
+  If a detected `test` or `build` reaches an external service (database,
+  storage, mail, payment) - common for integration tests and some framework
+  builds - pin a safe command or add `requires` before the first run.
+- **`groups`**: areas of the project. A group matches when a changed package
+  (lockfile diff under `--verify`, pending updates in a Plan) matches one of
+  its `match` names or globs. In a glob, `*` stops at `/`, so a scope needs
+  its own segment: `@typescript-eslint/*`, or `@*/*` for every scoped
+  package. `checks` names keys of `commands` only. A command named in some group's `checks` runs only when that
+  group matched (it is reported as `skipped (not needed ...)` otherwise); a
+  command no group names always runs. The Result report's QA checklist gets
+  one section per matched group with its surfaces and `qa` items; a Plan
+  lists the affected groups as a preview.
+- **`always`**: `checks` and `qa` that apply to every run.
+- Changed packages no group matches are listed as a warning, never a
+  failure. Add them to a group, or accept that only the general checks apply.
 
 Read the generated report in `reports/` and identify:
 - Safe patch updates (applied, or planned in a dry run)
