@@ -3,14 +3,650 @@
 /**
  * Package Update and Report Script
  * Checks outdated/vulnerable packages in the current pnpm project, applies
- * safe patch updates, validates with TypeScript, and writes a Markdown report.
+ * safe patch updates, runs every verification gate (peers, typecheck, lint,
+ * pre-commit, tests, build, audit, override bounds, @types/node vs engines)
+ * and writes a Plan or Result report. A gate that could not run is reported
+ * as skipped with a reason, never as passed.
  * Self-contained - no dependency on any other file in this skill or the
  * target project. Run with the target project as the working directory.
  */
 
-import { execSync } from 'child_process';
-import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'fs';
+import { spawnSync } from 'child_process';
+import { writeFileSync, readFileSync, existsSync, mkdirSync, readdirSync } from 'fs';
 import { join } from 'path';
+import { pathToFileURL } from 'url';
+
+// Gate results. `skipped` always carries the reason the gate could not run.
+const passed = (detail) => ({ status: 'passed', detail });
+const failed = (detail, output) => ({ status: 'failed', detail, ...(output && { output }) });
+const skipped = (reason) => ({ status: 'skipped', reason });
+
+// Minimal semver range matching - enough for peerDependencies and engines
+// ranges. The target project can't be assumed to have `semver` resolvable.
+const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+const PARTIAL = /^v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?$/;
+
+function parseSemver(version) {
+  const m = SEMVER.exec(String(version).trim());
+  if (!m) return null;
+  return { tuple: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] || null };
+}
+
+function parsePartial(text) {
+  const m = PARTIAL.exec(text);
+  if (!m) return null;
+  const parts = [m[1], m[2], m[3]].map((p) =>
+    p === undefined || /^[xX*]$/.test(p) ? null : Number(p),
+  );
+  // Anything after a wildcard is a wildcard too.
+  const first = parts.indexOf(null);
+  return first === -1 ? parts : parts.map((p, i) => (i >= first ? null : p));
+}
+
+function compareTuples(a, b) {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return 0;
+}
+
+const fill = (parts) => parts.map((p) => p ?? 0);
+
+// Smallest version above every version matched by a partial (`1.2` -> 1.3.0).
+function bumpPartial(parts) {
+  if (parts[0] === null) return null;
+  if (parts[1] === null) return [parts[0] + 1, 0, 0];
+  if (parts[2] === null) return [parts[0], parts[1] + 1, 0];
+  return null;
+}
+
+// Desugar one comparator into [op, tuple] pairs; null when uninterpretable.
+function desugar(token) {
+  if (token === '' || token === '*' || /^[xX]$/.test(token)) return [];
+  const op = /^(>=|<=|>|<|=|\^|~)?\s*(.+)$/.exec(token);
+  const parts = parsePartial(op[2]);
+  if (!parts) return null;
+  const kind = op[1] || '';
+  const [major, minor] = parts;
+  const exact = parts[2] !== null;
+  const upper = bumpPartial(parts);
+
+  switch (kind) {
+    case '^': {
+      if (major === null) return [];
+      const lower = fill(parts);
+      let ceiling;
+      if (major > 0 || minor === null) ceiling = [major + 1, 0, 0];
+      else if (minor > 0 || parts[2] === null) ceiling = [0, minor + 1, 0];
+      else ceiling = [0, 0, parts[2] + 1];
+      return [
+        ['>=', lower],
+        ['<', ceiling],
+      ];
+    }
+    case '~': {
+      if (major === null) return [];
+      const ceiling = minor === null ? [major + 1, 0, 0] : [major, minor + 1, 0];
+      return [
+        ['>=', fill(parts)],
+        ['<', ceiling],
+      ];
+    }
+    case '>=':
+      return [['>=', fill(parts)]];
+    case '<':
+      return [['<', fill(parts)]];
+    case '>':
+      return exact ? [['>', parts]] : upper ? [['>=', upper]] : null;
+    case '<=':
+      return exact ? [['<=', parts]] : upper ? [['<', upper]] : [];
+    default:
+      if (exact) return [['=', parts]];
+      if (major === null) return [];
+      return [
+        ['>=', fill(parts)],
+        ['<', upper],
+      ];
+  }
+}
+
+function parseRangeSet(range) {
+  const alternatives = [];
+  for (const alternative of String(range).split('||')) {
+    const text = alternative.trim().replace(/(>=|<=|>|<|=|\^|~)\s+/g, '$1');
+    const comparators = [];
+    const hyphen = /^(\S+)\s+-\s+(\S+)$/.exec(text);
+    if (hyphen) {
+      const lower = parsePartial(hyphen[1]);
+      const upperParts = parsePartial(hyphen[2]);
+      if (!lower || !upperParts) return null;
+      comparators.push(['>=', fill(lower)]);
+      if (upperParts[2] !== null) comparators.push(['<=', upperParts]);
+      else if (upperParts[0] !== null) comparators.push(['<', bumpPartial(upperParts)]);
+    } else {
+      for (const token of text.split(/\s+/)) {
+        const desugared = desugar(token);
+        if (!desugared) return null;
+        comparators.push(...desugared);
+      }
+    }
+    alternatives.push(comparators);
+  }
+  return alternatives;
+}
+
+const OPERATORS = {
+  '>=': (c) => c >= 0,
+  '<=': (c) => c <= 0,
+  '>': (c) => c > 0,
+  '<': (c) => c < 0,
+  '=': (c) => c === 0,
+};
+
+/**
+ * Whether `version` satisfies `range`. Returns null when the range uses a
+ * form this matcher doesn't understand (protocols, URLs, tags), so callers
+ * can report "unknown" instead of guessing. Prerelease versions only match
+ * an exact range, a deliberate simplification of npm's rule.
+ */
+export function satisfies(version, range) {
+  const parsed = parseSemver(version);
+  const alternatives = parseRangeSet(range);
+  if (!parsed || !alternatives) return null;
+  return alternatives.some((comparators) => {
+    if (parsed.pre && !comparators.some(([op]) => op === '=')) return false;
+    return comparators.every(([op, tuple]) => OPERATORS[op](compareTuples(parsed.tuple, tuple)));
+  });
+}
+
+// Next version that may break compatibility: next major, or next minor on 0.x.
+function nextBreaking([major, minor]) {
+  return major > 0 ? `${major + 1}.0.0` : `0.${minor + 1}.0`;
+}
+
+function isUnbounded(range) {
+  const alternatives = parseRangeSet(range);
+  if (!alternatives) return false;
+  return alternatives.some(
+    (comparators) => !comparators.some(([op]) => ['<', '<=', '='].includes(op)),
+  );
+}
+
+/**
+ * Overrides whose value has no upper bound. `>=X` lets pnpm resolve the
+ * newest major, which silently breaks the packages that depended on the old
+ * one. Each finding suggests `>=X <nextMajor` when the value is a single
+ * lower bound.
+ */
+export function checkOverrideBounds(overrides) {
+  const findings = [];
+  for (const [selector, value] of Object.entries(overrides || {})) {
+    if (typeof value !== 'string' || value === '-' || value.startsWith('$')) continue;
+    const alias = /^(npm:(?:@[^@/]+\/)?[^@]+@)(.*)$/.exec(value);
+    const prefix = alias ? alias[1] : '';
+    const range = alias ? alias[2] : value;
+    if (!isUnbounded(range)) continue;
+
+    const single = /^>=?\s*(\S+)$/.exec(range.trim());
+    const lower = single && parseSemver(single[1]);
+    const suggestion = lower ? `${prefix}${range.trim()} <${nextBreaking(lower.tuple)}` : null;
+    findings.push({ selector, value, suggestion });
+  }
+  return findings;
+}
+
+// Lowest major a range allows; undefined when an alternative has no lower bound.
+function lowestMajor(range) {
+  const alternatives = parseRangeSet(range);
+  if (!alternatives) return null;
+  const majors = alternatives.map((comparators) => {
+    const lower = comparators.find(([op]) => op === '>=' || op === '=' || op === '>');
+    return lower ? lower[1][0] : undefined;
+  });
+  return majors.includes(undefined) ? undefined : Math.min(...majors);
+}
+
+/**
+ * `@types/node` must not be a major ahead of the oldest Node the project
+ * supports, or types allow APIs that don't exist at runtime. `typesNode` may
+ * be an installed version or a specifier.
+ */
+export function checkTypesNode({ typesNode, enginesNode }) {
+  if (!typesNode) return skipped('no @types/node dependency');
+  if (!enginesNode) return skipped('no engines.node in package.json');
+  const typesMajor = Number(/(\d+)/.exec(typesNode)?.[1]);
+  const engineMajor = lowestMajor(enginesNode);
+  if (Number.isNaN(typesMajor) || engineMajor === null) {
+    return skipped(`cannot interpret "${typesNode}" / "${enginesNode}"`);
+  }
+  if (engineMajor === undefined) {
+    return skipped(`engines.node "${enginesNode}" has no lower bound`);
+  }
+  const versions = `@types/node ${typesNode} (major ${typesMajor})`;
+  const engines = `engines.node "${enginesNode}" (lowest major ${engineMajor})`;
+  return typesMajor > engineMajor
+    ? failed(`${versions} is ahead of ${engines}`)
+    : passed(`${versions} matches ${engines}`);
+}
+
+const DEPENDENCY_SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies'];
+const unquote = (text) => text.trim().replace(/^(['"])(.*)\1$/, '$2');
+
+/**
+ * Direct dependency versions per importer from a pnpm lockfile (v6+), read
+ * line by line so the script needs no YAML parser. Peer suffixes like
+ * `(react@19.2.1)` are dropped.
+ */
+function parseLockImporters(text) {
+  const importers = {};
+  let section = null; // top-level key
+  let importer = null;
+  let inDeps = false;
+  let dep = null;
+
+  for (const line of String(text).split('\n')) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    const indent = line.length - line.trimStart().length;
+    const key = unquote(line.trim().replace(/:\s*$/, ''));
+
+    if (indent === 0) {
+      section = key;
+      // v6 single-project lockfiles keep dependencies at the top level.
+      importer = DEPENDENCY_SECTIONS.includes(section) ? '.' : null;
+      inDeps = importer !== null;
+      dep = null;
+      continue;
+    }
+    if (section === 'importers' && indent === 2) {
+      importer = key;
+      inDeps = false;
+      continue;
+    }
+    const depsIndent = section === 'importers' ? 4 : 0;
+    if (section === 'importers' && indent === depsIndent) {
+      inDeps = DEPENDENCY_SECTIONS.includes(key);
+      continue;
+    }
+    if (!importer || !inDeps) continue;
+    if (indent === depsIndent + 2) {
+      dep = key;
+    } else if (indent === depsIndent + 4 && dep) {
+      const version = /^version:\s*(.+)$/.exec(line.trim());
+      if (version) {
+        importers[importer] ??= {};
+        importers[importer][dep] = unquote(version[1]).replace(/\(.*$/, '');
+      }
+    }
+  }
+  return importers;
+}
+
+export function diffLockfiles(baseText, headText) {
+  const base = parseLockImporters(baseText);
+  const head = parseLockImporters(headText);
+  const changes = [];
+  const importers = [...new Set([...Object.keys(base), ...Object.keys(head)])].sort();
+  for (const importer of importers) {
+    const from = base[importer] || {};
+    const to = head[importer] || {};
+    const names = [...new Set([...Object.keys(from), ...Object.keys(to)])].sort();
+    for (const name of names) {
+      if (from[name] === to[name]) continue;
+      changes.push({ importer, name, from: from[name] ?? null, to: to[name] ?? null });
+    }
+  }
+  return changes;
+}
+
+function globToRegExp(glob) {
+  let pattern = '';
+  for (let i = 0; i < glob.length; i++) {
+    const char = glob[i];
+    if (char === '*' && glob[i + 1] === '*') {
+      // `**/` matches zero or more directories.
+      pattern += glob[i + 2] === '/' ? '(?:.*/)?' : '.*';
+      i += glob[i + 2] === '/' ? 2 : 1;
+    } else if (char === '*') pattern += '[^/]*';
+    else if (char === '?') pattern += '[^/]';
+    else if (char === '{') {
+      const end = glob.indexOf('}', i);
+      const options = glob.slice(i + 1, end).split(',');
+      pattern += `(?:${options.map((o) => o.replace(/[.+^$()|[\]\\]/g, '\\$&')).join('|')})`;
+      i = end;
+    } else pattern += char.replace(/[.+^$()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${pattern}$`);
+}
+
+// lint-staged matches globs without a slash against the basename only.
+function matchesGlob(glob, file) {
+  const target = glob.includes('/') ? file : file.split('/').pop();
+  return globToRegExp(glob).test(target);
+}
+
+// Drop flags that write files; `git add` steps are dropped entirely.
+function toReadOnlyCommand(command) {
+  if (/^git\s+add\b/.test(command.trim())) return null;
+  const isPrettier = /(^|\s|\/)prettier(\s|$)/.test(command);
+  return command
+    .split(/\s+/)
+    .map((arg) => (isPrettier && (arg === '--write' || arg === '-w') ? '--check' : arg))
+    .filter((arg) => arg !== '--fix' && arg !== '--write')
+    .join(' ')
+    .trim();
+}
+
+const shellQuote = (text) =>
+  /^[\w./@:+-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`;
+
+// lint-staged puts project binaries on PATH; `pnpm exec` does the same here.
+export function toInvocation(command) {
+  return /^(pnpm|npx|npm|yarn|node)\s/.test(command) ? command : `pnpm exec ${command}`;
+}
+
+/**
+ * A read-only run of the project's lint-staged config: one tracked file per
+ * glob, with fixing/writing flags removed, so breakage that would only show
+ * up in the pre-commit hook surfaces before committing. Never stages.
+ */
+export function planPreCommitChecks(config, trackedFiles) {
+  return Object.entries(config).map(([glob, commands]) => {
+    const file = trackedFiles.find((f) => matchesGlob(glob, f)) ?? null;
+    if (!file) return { glob, file, commands: [] };
+    const list = (Array.isArray(commands) ? commands : [commands])
+      .map(toReadOnlyCommand)
+      .filter(Boolean)
+      .map((command) => `${command} ${shellQuote(file)}`);
+    return { glob, file, commands: list };
+  });
+}
+
+const MANIFEST_FILE = 'update-packages.json';
+const NPM_PLACEHOLDER_TEST = /no test specified/;
+
+function detectCommand(name, scripts, hasTsconfig) {
+  const firstScript = (candidates) => candidates.find((script) => scripts[script]);
+  switch (name) {
+    case 'typecheck': {
+      const script = firstScript(['lint:tsc', 'typecheck', 'type-check']);
+      if (script) return { run: `pnpm ${script}` };
+      return hasTsconfig
+        ? { run: 'pnpm exec tsc --noEmit' }
+        : { skip: 'no typecheck script or tsconfig.json' };
+    }
+    case 'test': {
+      const script = ['test:unit', 'test'].find(
+        (s) => scripts[s] && !NPM_PLACEHOLDER_TEST.test(scripts[s]),
+      );
+      return script ? { run: `pnpm ${script}` } : { skip: 'no test script' };
+    }
+    default:
+      return scripts[name] ? { run: `pnpm ${name}` } : { skip: `no ${name} script` };
+  }
+}
+
+function fromManifest(name, entry) {
+  if (entry === false) return { skip: `disabled in ${MANIFEST_FILE}` };
+  if (typeof entry === 'string') return { run: entry };
+  if (entry && typeof entry.run === 'string') {
+    return typeof entry.requires === 'string'
+      ? { run: entry.run, requires: entry.requires }
+      : { run: entry.run };
+  }
+  throw new Error(
+    `${MANIFEST_FILE}: commands.${name} must be a string, false, or { "run": "...", "requires"?: "..." }`,
+  );
+}
+
+/**
+ * The commands behind the typecheck/lint/test/build gates, plus any extra
+ * commands from `update-packages.json`. The manifest wins over
+ * auto-detection; a command with `requires` (external prerequisites such as
+ * a disposable database or a test account) is never run automatically.
+ */
+export function resolveCommands({ scripts = {}, manifest, hasTsconfig }) {
+  const configured = manifest?.commands || {};
+  const standard = ['typecheck', 'lint', 'test', 'build'];
+  const extra = Object.keys(configured).filter((name) => !standard.includes(name));
+  return [...standard, ...extra].map((name) => ({
+    name,
+    ...(name in configured
+      ? fromManifest(name, configured[name])
+      : detectCommand(name, scripts, hasTsconfig)),
+  }));
+}
+
+/**
+ * For each pending major: peers the new version needs that the installed
+ * tree doesn't satisfy, and installed packages whose peer range excludes the
+ * new version. Ranges the matcher can't interpret are left out rather than
+ * guessed. Recomputed every run - nothing is cached between runs.
+ */
+// Peer range the installed version demonstrably misses (unknown ranges don't count).
+const misses = (version, range) => Boolean(version) && satisfies(version, range) === false;
+
+export function findPeerBlockers({ majors, installed, dependents }) {
+  return majors.map(({ pkg, latest, peerDependencies = {} }) => {
+    const blockedBy = peerDependencies === null ? ['registry lookup failed'] : [];
+    for (const [peer, range] of Object.entries(peerDependencies || {})) {
+      if (misses(installed[peer], range)) {
+        blockedBy.push(`needs ${peer} ${range} (installed ${installed[peer]})`);
+      }
+    }
+    for (const dependent of dependents) {
+      const range = dependent.peerDependencies?.[pkg];
+      if (dependent.name !== pkg && range && satisfies(latest, range) === false) {
+        blockedBy.push(`${dependent.name} needs ${pkg} ${range}`);
+      }
+    }
+    return { pkg, target: latest, blockedBy };
+  });
+}
+
+export function checkInstalledPeers({ installed, dependents }) {
+  const unmet = [];
+  for (const dependent of dependents) {
+    for (const [peer, range] of Object.entries(dependent.peerDependencies || {})) {
+      if (misses(installed[peer], range)) {
+        unmet.push(`${dependent.name} needs ${peer} ${range} (installed ${installed[peer]})`);
+      }
+    }
+  }
+  return unmet;
+}
+
+const SEVERITIES = ['critical', 'high', 'moderate', 'low'];
+
+const formatCounts = (counts) => SEVERITIES.map((s) => `${counts[s]} ${s}`).join(', ');
+
+/**
+ * Audit gate. Fails on high/critical production vulnerabilities only; dev
+ * counts (full audit minus prod) are reported but never fail the run.
+ */
+export function evaluateAudit({ prod, full }) {
+  const prodRaw = prod?.metadata?.vulnerabilities;
+  const fullRaw = full?.metadata?.vulnerabilities;
+  if (!prodRaw || !fullRaw) return skipped('pnpm audit returned no usable result');
+  const prodCounts = Object.fromEntries(SEVERITIES.map((s) => [s, prodRaw[s] || 0]));
+  const devCounts = Object.fromEntries(
+    SEVERITIES.map((s) => [s, Math.max(0, (fullRaw[s] || 0) - prodCounts[s])]),
+  );
+  const detail = `prod: ${formatCounts(prodCounts)}; dev: ${formatCounts(devCounts)}`;
+  return prodCounts.critical + prodCounts.high > 0 ? failed(detail) : passed(detail);
+}
+
+/**
+ * Peers gate. A plan only pre-flights pending majors, so blocked majors or a
+ * failed registry lookup make it `skipped`, never `passed`. `--verify` fails
+ * on unmet peers among the installed packages.
+ */
+export function evaluatePeers({ verify, rows, lookupFailures, unmet }) {
+  if (unmet.length) return failed(unmet.join('; '));
+  const lookup = lookupFailures.length
+    ? `registry lookup failed for ${lookupFailures.join(', ')}`
+    : null;
+  const blocked = rows.filter((r) => r.blockedBy.length).length;
+  if (verify) {
+    // The installed-peer check ran; a failed lookup only affects pending majors.
+    const pending = `${blocked} of ${rows.length} pending major(s) blocked`;
+    return passed(['installed peers satisfied', pending, lookup].filter(Boolean).join('; '));
+  }
+  if (lookup) return skipped(lookup);
+  return blocked
+    ? skipped(`preflight only: ${blocked} of ${rows.length} major(s) blocked, see Pending updates`)
+    : passed(`${rows.length} major(s) checked, none blocked`);
+}
+
+export function categorizeUpdates(outdated) {
+  const categories = { safe: [], minor: [], major: [] };
+
+  Object.entries(outdated).forEach(([pkg, info]) => {
+    const current = parseSemver(info.current)?.tuple ?? [0, 0, 0];
+    const latest = parseSemver(info.latest)?.tuple ?? [0, 0, 0];
+
+    if (latest[0] > current[0]) {
+      categories.major.push({ pkg, ...info, type: 'major' });
+    } else if (latest[1] > current[1]) {
+      categories.minor.push({ pkg, ...info, type: 'minor' });
+    } else if (latest[2] > current[2]) {
+      categories.safe.push({ pkg, ...info, type: 'patch' });
+    }
+  });
+
+  return categories;
+}
+
+const formatUpdate = (u) => `- \`${u.pkg}\`: ${u.current} → ${u.latest}`;
+const formatStatus = (gate) =>
+  gate.status === 'skipped' ? `skipped (${gate.reason})` : gate.status;
+const escapeCell = (text) =>
+  String(text ?? '')
+    .replace(/\|/g, '\\|')
+    .replace(/\n/g, ' ');
+
+function renderChanges(changes) {
+  if (changes.kind === 'lockfile') {
+    const lines = changes.entries.map(({ importer, name, from, to }) => {
+      const where = importer === '.' ? '' : `\`${importer}\` › `;
+      if (from === null) return `- ${where}\`${name}\`: added ${to}`;
+      if (to === null) return `- ${where}\`${name}\`: removed (was ${from})`;
+      return `- ${where}\`${name}\`: ${from} → ${to}`;
+    });
+    return `## Changes since base (lockfile)\n\n${lines.join('\n') || 'No direct dependency changed.'}`;
+  }
+  const list = (updates) => updates.map(formatUpdate).join('\n') || 'None';
+  const sections = changes.planned
+    ? [`### Patch updates (planned, not applied)\n\n${list(changes.planned)}`]
+    : [`### Patch updates applied\n\n${list(changes.applied)}`];
+  if (changes.failed?.length) {
+    sections.push(
+      `### Patch updates that failed to apply\n\n${changes.failed.map((u) => `- \`${u.pkg}\`: ${u.error}`).join('\n')}`,
+    );
+  }
+  return `## Changes\n\n${sections.join('\n\n')}`;
+}
+
+function renderPending(categories, peerRows) {
+  const minor = categories.minor.map(formatUpdate).join('\n') || 'None';
+  const blockers = new Map(peerRows.map((row) => [row.pkg, row.blockedBy]));
+  const major = categories.major.length
+    ? `| Package | Current | Target | Blocked by |\n|---|---|---|---|\n${categories.major
+        .map((u) => {
+          const blockedBy = blockers.get(u.pkg);
+          const cell =
+            blockedBy === undefined ? 'not checked' : blockedBy.join('; ') || 'nothing found';
+          return `| \`${u.pkg}\` | ${u.current} | ${u.latest} | ${escapeCell(cell)} |`;
+        })
+        .join('\n')}`
+    : 'None';
+  return `## Pending updates\n\n### Minor\n\n${minor}\n\n### Major\n\n${major}`;
+}
+
+function renderSecurity(auditDetails) {
+  if (!auditDetails.length) return '';
+  const lines = auditDetails.map((a) =>
+    `- **${a.scope}** ${a.severity.toUpperCase()} \`${a.module}\` ${a.vulnerable}: ${a.title} (patched: ${a.patched ?? 'no fix published'}) ${a.url ?? ''}`.trim(),
+  );
+  return `## High/critical advisories\n\n${lines.join('\n')}`;
+}
+
+function renderOverrideFindings(findings) {
+  if (!findings.length) return '';
+  const rows = findings.map(
+    (f) =>
+      `| \`${escapeCell(f.selector)}\` | \`${escapeCell(f.value)}\` | ${f.suggestion ? `\`${escapeCell(f.suggestion)}\`` : 'set an upper bound by hand'} |`,
+  );
+  return `## Unbounded overrides\n\n| Override | Value | Suggested |\n|---|---|---|\n${rows.join('\n')}`;
+}
+
+function renderFailureOutput(gates) {
+  const failed = gates.filter((g) => g.status === 'failed' && g.output);
+  if (!failed.length) return '';
+  return `## Failure output\n\n${failed
+    .map((g) => `### ${g.name}\n\n\`\`\`\n${g.output}\n\`\`\``)
+    .join('\n\n')}`;
+}
+
+function renderChecklist(gates) {
+  const skipped = gates
+    .filter((g) => g.status === 'skipped')
+    .map((g) => `- [ ] \`${g.name}\` run manually or accepted as skipped: ${g.reason}`);
+  return `## QA checklist
+
+Copy into the PR description. Items stay open until the user confirms them.
+
+- [ ] All gates above passed, or each failure is explained in the PR
+${skipped.join('\n')}${skipped.length ? '\n' : ''}- [ ] Changelog impact reviewed: does any change need a CHANGELOG entry (user-visible behavior, supported runtime, security fix)?
+- [ ] Runtime smoke test of the surfaces the changed packages touch (types and tests don't cover runtime-only breakage)
+- [ ] External services (storage, mail, payment, ...) checked only against a test environment, never production
+- [ ] Sign-off: user confirmed the checks above`;
+}
+
+/**
+ * The Markdown report. `plan` mode makes no success claims about the final
+ * state; `result` mode (from `--verify`) adds the QA checklist.
+ */
+export function renderReport({
+  mode,
+  modeLabel,
+  date,
+  project,
+  changes,
+  gates,
+  categories,
+  peerRows,
+  overrideFindings,
+  auditDetails,
+}) {
+  const plan = mode === 'plan';
+  const sections = [
+    `# Package Update ${plan ? 'Plan' : 'Result'}
+
+**Date:** ${date}
+**Project:** ${project}
+**Mode:** ${modeLabel}`,
+  ];
+  if (plan) {
+    sections.push(
+      '> Nothing in this plan has been verified against the final state. Finish the manual updates, then run the script with `--verify` for the Result report.',
+    );
+  }
+  sections.push(
+    `## Gates\n\n| Gate | Status | Details |\n|---|---|---|\n${gates
+      .map((g) => `| ${g.name} | ${formatStatus(g)} | ${escapeCell(g.detail)} |`)
+      .join('\n')}`,
+  );
+  sections.push(renderChanges(changes));
+  sections.push(renderPending(categories, peerRows));
+  sections.push(renderSecurity(auditDetails));
+  sections.push(renderOverrideFindings(overrideFindings));
+  sections.push(renderFailureOutput(gates));
+  if (!plan) sections.push(renderChecklist(gates));
+  return `${sections.filter(Boolean).join('\n\n')}\n`;
+}
+
+export const exitCode = (gates) => (gates.some((g) => g.status === 'failed') ? 1 : 0);
+
+// ---------------------------------------------------------------------------
+// I/O: everything below talks to pnpm, npm, git and the filesystem.
 
 function createTimestamp() {
   const now = new Date();
@@ -24,449 +660,376 @@ function createTimestamp() {
 
   return {
     short: `${year}-${month}-${day}-${hour}${minute}`,
-    formatted: `${month}/${day}/${year}, ${hour}:${minute}:${second} ${Number(hour) >= 12 ? 'PM' : 'AM'}`,
+    formatted: `${year}-${month}-${day} ${hour}:${minute}:${second}`,
     year: String(year),
     monthFolder: `${month}-${monthName}`,
   };
 }
 
-function setupReport(baseDir = 'reports') {
-  const timestamp = createTimestamp();
-  const directory = join(baseDir, timestamp.year, timestamp.monthFolder, 'dependencies');
-  const fullPath = join(directory, `package-updates-${timestamp.short}.md`);
+const OUTPUT_TAIL_LINES = 40;
 
-  if (!existsSync(directory)) {
-    mkdirSync(directory, { recursive: true });
+function shell(command) {
+  const result = spawnSync(command, {
+    shell: true,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const output = `${result.stdout || ''}${result.stderr || ''}`;
+  return { ok: result.status === 0, stdout: result.stdout || '', output };
+}
+
+const tail = (text) => text.trim().split('\n').slice(-OUTPUT_TAIL_LINES).join('\n');
+
+function readJson(path) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return null;
   }
+}
 
-  return { timestamp, fullPath };
+// pnpm prints warnings (e.g. unsupported engine) on stdout before the JSON,
+// so parse from the first line that opens a JSON value.
+export function parseJsonOutput(text) {
+  const lines = String(text).split('\n');
+  const start = lines.findIndex((line) => /^\s*[[{]/.test(line));
+  if (start === -1) return null;
+  try {
+    return JSON.parse(lines.slice(start).join('\n'));
+  } catch {
+    return null;
+  }
+}
+
+// `overrides:` block of pnpm-workspace.yaml, read line by line.
+function readWorkspaceOverrides() {
+  if (!existsSync('pnpm-workspace.yaml')) return {};
+  const overrides = {};
+  let inside = false;
+  for (const line of readFileSync('pnpm-workspace.yaml', 'utf8').split('\n')) {
+    if (/^\S/.test(line)) {
+      inside = /^overrides:\s*$/.test(line);
+      continue;
+    }
+    const entry = inside && /^\s+(['"]?)(.+?)\1:\s*(.+?)\s*$/.exec(line);
+    if (entry) overrides[entry[2]] = unquote(entry[3]);
+  }
+  return overrides;
+}
+
+function installedVersion(name) {
+  return readJson(join('node_modules', name, 'package.json'))?.version ?? null;
 }
 
 class PackageUpdater {
-  constructor(options = {}) {
-    this.dryRun = options.dryRun || false;
-    this.projectName = this.readProjectName();
-    this.reportSetup = setupReport();
-    this.results = {
-      updated: [],
-      skipped: [],
-      failed: [],
-      security: [],
-      breaking: [],
-      buildValid: null,
+  constructor({ dryRun, verify, base }) {
+    this.dryRun = dryRun;
+    this.verify = verify;
+    this.base = base;
+    this.packageJson = readJson('package.json') || {};
+    this.timestamp = createTimestamp();
+  }
+
+  log(message) {
+    console.log(`[update-packages] ${message}`);
+  }
+
+  directDependencies() {
+    return {
+      ...(this.packageJson.dependencies || {}),
+      ...(this.packageJson.devDependencies || {}),
+      ...(this.packageJson.optionalDependencies || {}),
     };
   }
 
-  log(message, type = 'info') {
-    const prefix =
-      {
-        info: '📦',
-        success: '✅',
-        warning: '⚠️',
-        error: '❌',
-        security: '🔒',
-      }[type] || 'ℹ️';
-
-    console.log(`${prefix} ${message}`);
+  readManifest() {
+    if (!existsSync(MANIFEST_FILE)) return null;
+    const manifest = readJson(MANIFEST_FILE);
+    if (!manifest) throw new Error(`${MANIFEST_FILE} is not valid JSON`);
+    return manifest;
   }
 
-  readProjectName() {
-    try {
-      const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
-      return packageJson.description || packageJson.name || 'Unknown Project';
-    } catch {
-      return 'Unknown Project';
+  checkOutdated() {
+    // pnpm outdated exits 1 when packages are outdated; the JSON is still valid.
+    return parseJsonOutput(shell('pnpm outdated --format json').stdout) || {};
+  }
+
+  applyPatches(safe) {
+    const applied = [];
+    const failed = [];
+    for (const update of safe) {
+      this.log(`Updating ${update.pkg} ${update.current} → ${update.latest}`);
+      const result = shell(`pnpm update ${shellQuote(update.pkg)}`);
+      if (result.ok) applied.push(update);
+      else failed.push({ ...update, error: tail(result.output).split('\n').pop() });
     }
+    return { applied, failed };
   }
 
-  async runCommand(command, description) {
-    this.log(`Running: ${description}`, 'info');
-    try {
-      const output = execSync(command, { encoding: 'utf8', stdio: 'pipe' });
-      return { success: true, output };
-    } catch (error) {
-      return { success: false, error: error.message, output: error.stdout };
+  resolveBase() {
+    const git = (args) => shell(`git ${args}`);
+    let ref = this.base;
+    if (!ref) {
+      const originHead = git('symbolic-ref --quiet --short refs/remotes/origin/HEAD');
+      ref = originHead.ok
+        ? originHead.stdout.trim()
+        : ['main', 'master'].find((b) => git(`rev-parse --verify --quiet ${b}`).ok);
     }
+    if (!ref) throw new Error('No --base given and no origin/HEAD, main or master to compare with');
+    const mergeBase = git(`merge-base HEAD ${shellQuote(ref)}`);
+    if (!mergeBase.ok) throw new Error(`Cannot find a merge-base between HEAD and ${ref}`);
+    return { ref, sha: mergeBase.stdout.trim() };
   }
 
-  async checkOutdated() {
-    this.log('Checking for outdated packages...', 'info');
-    const result = await this.runCommand('pnpm outdated --format json', 'Package outdated check');
+  lockfileChanges(base) {
+    const baseLock = shell(`git show ${base.sha}:pnpm-lock.yaml`);
+    const headLock = existsSync('pnpm-lock.yaml') ? readFileSync('pnpm-lock.yaml', 'utf8') : '';
+    return diffLockfiles(baseLock.ok ? baseLock.stdout : '', headLock);
+  }
 
-    // pnpm outdated returns exit code 1 when packages are outdated, but output is still valid
-    const outputToCheck = result.output;
-
-    if (outputToCheck && outputToCheck.trim()) {
-      try {
-        return JSON.parse(outputToCheck);
-      } catch {
-        this.log('Could not parse outdated packages JSON', 'warning');
-        return {};
+  // Root importer only: installed direct deps and their declared peers.
+  installedTree() {
+    const installed = {};
+    const dependents = [];
+    for (const name of Object.keys(this.directDependencies())) {
+      const manifest = readJson(join('node_modules', name, 'package.json'));
+      if (!manifest) continue;
+      installed[name] = manifest.version;
+      if (manifest.peerDependencies) {
+        dependents.push({ name, peerDependencies: manifest.peerDependencies });
       }
     }
-    return {};
+    return { installed, dependents };
   }
 
-  async runSecurityAudit() {
-    this.log('Running security audit...', 'security');
-    const result = await this.runCommand('pnpm audit --json', 'Security audit');
+  peerGate(majors) {
+    const tree = this.installedTree();
+    const lookupFailures = [];
+    const rows = findPeerBlockers({
+      majors: majors.map((u) => {
+        const view = shell(
+          `npm view ${shellQuote(`${u.pkg}@${u.latest}`)} peerDependencies --json`,
+        );
+        // A package without peers prints nothing and exits 0.
+        if (!view.ok) lookupFailures.push(u.pkg);
+        const peerDependencies = view.ok ? parseJsonOutput(view.stdout) || {} : null;
+        return { pkg: u.pkg, latest: u.latest, peerDependencies };
+      }),
+      ...tree,
+    });
+    const unmet = this.verify ? checkInstalledPeers(tree) : [];
+    const gate = evaluatePeers({ verify: this.verify, rows, lookupFailures, unmet });
+    return { rows, gate: { name: 'peers', ...gate } };
+  }
 
-    if (result.output) {
-      try {
-        return JSON.parse(result.output);
-      } catch {
-        this.log('Could not parse audit JSON, but command ran', 'warning');
-        return null;
+  commandGate({ name, run: command, requires, skip }) {
+    if (skip) return { name, ...skipped(skip) };
+    if (requires) return { name, ...skipped(`requires ${requires}`) };
+    if (this.dryRun) return { name, ...skipped('dry run') };
+    this.log(`Gate ${name}: ${command}`);
+    const result = shell(command);
+    return result.ok
+      ? { name, ...passed(`\`${command}\``) }
+      : { name, ...failed(`\`${command}\``, tail(result.output)) };
+  }
+
+  lintStagedConfig() {
+    if (this.packageJson['lint-staged']) return { config: this.packageJson['lint-staged'] };
+    for (const file of ['.lintstagedrc.json', '.lintstagedrc']) {
+      if (existsSync(file)) {
+        const config = readJson(file);
+        return config ? { config } : { unsupported: `${file} is not JSON` };
       }
     }
-    return null;
+    const other = readdirSync('.').find((f) => /^(\.lintstagedrc\.|lint-staged\.config\.)/.test(f));
+    return other ? { unsupported: `unsupported config format ${other}` } : { missing: true };
   }
 
-  async getHighRiskVulnerabilities() {
-    this.log('Checking for high/critical vulnerabilities...', 'security');
-    const result = await this.runCommand(
-      'pnpm audit --audit-level high --json',
-      'High-risk vulnerability check',
-    );
+  preCommitGate() {
+    const name = 'pre-commit';
+    const { config, unsupported, missing } = this.lintStagedConfig();
+    if (missing) return { name, ...skipped('no lint-staged config') };
+    if (unsupported) return { name, ...skipped(unsupported) };
+    if (this.dryRun) return { name, ...skipped('dry run') };
 
-    if (result.output) {
-      try {
-        return JSON.parse(result.output);
-      } catch {
-        this.log('Could not parse high-risk audit JSON', 'warning');
-        return null;
+    const tracked = shell('git ls-files').stdout.split('\n').filter(Boolean);
+    const plan = planPreCommitChecks(config, tracked);
+    const failures = [];
+    let ran = 0;
+    for (const entry of plan) {
+      for (const command of entry.commands) {
+        this.log(`Gate ${name}: ${command}`);
+        ran++;
+        const result = shell(toInvocation(command));
+        if (!result.ok) failures.push(`$ ${command}\n${tail(result.output)}`);
       }
     }
-    return null;
+    const unmatched = plan.filter((e) => !e.file).map((e) => e.glob);
+    const detail = `${ran} command(s) on one tracked file per glob${unmatched.length ? `; no tracked file for ${unmatched.join(', ')}` : ''}`;
+    if (!ran) return { name, ...skipped('no tracked file matches any glob') };
+    return failures.length
+      ? { name, ...failed(detail, failures.join('\n\n')) }
+      : { name, ...passed(detail) };
   }
 
-  getPackageDependencyType() {
-    try {
-      const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
-      const devDeps = Object.keys(packageJson.devDependencies || {});
-      const prodDeps = Object.keys(packageJson.dependencies || {});
-      return { devDeps, prodDeps };
-    } catch {
-      this.log('Could not read package.json for dependency analysis', 'warning');
-      return { devDeps: [], prodDeps: [] };
-    }
+  auditGate() {
+    const prod = parseJsonOutput(shell('pnpm audit --prod --json').stdout);
+    const full = parseJsonOutput(shell('pnpm audit --json').stdout);
+    const prodIds = new Set(Object.keys(prod?.advisories || {}));
+    const details = Object.entries(full?.advisories || {})
+      .filter(([, a]) => a.severity === 'high' || a.severity === 'critical')
+      .map(([id, a]) => ({
+        scope: prodIds.has(id) ? 'prod' : 'dev',
+        severity: a.severity,
+        module: a.module_name,
+        vulnerable: a.vulnerable_versions,
+        patched: a.patched_versions,
+        title: a.title,
+        url: a.url,
+      }));
+    return { gate: { name: 'audit', ...evaluateAudit({ prod, full }) }, details };
   }
 
-  isDevDependencyPath(path, packageTypes) {
-    const pathParts = path.split('>');
-    if (pathParts.length < 2) return false;
-    const rootDep = pathParts[1]; // Skip the "." at the beginning
-    return packageTypes.devDeps.includes(rootDep);
+  overrideGate() {
+    const overrides = { ...(this.packageJson.pnpm?.overrides || {}), ...readWorkspaceOverrides() };
+    const findings = checkOverrideBounds(overrides);
+    const count = Object.keys(overrides).length;
+    const gate = !count
+      ? { name: 'override-bounds', ...skipped('no overrides') }
+      : findings.length
+        ? { name: 'override-bounds', ...failed(`${findings.length} of ${count} unbounded`) }
+        : { name: 'override-bounds', ...passed(`${count} override(s) bounded`) };
+    return { gate, findings };
   }
 
-  categorizeUpdates(outdated) {
-    const categories = {
-      safe: [],
-      minor: [],
-      major: [],
-      security: [],
+  typesNodeGate() {
+    const typesNode = installedVersion('@types/node') || this.directDependencies()['@types/node'];
+    return {
+      name: 'types-node',
+      ...checkTypesNode({ typesNode, enginesNode: this.packageJson.engines?.node }),
     };
+  }
 
-    Object.entries(outdated).forEach(([pkg, info]) => {
-      const current = info.current?.split('.').map((n) => parseInt(n)) || [0, 0, 0];
-      const latest = info.latest?.split('.').map((n) => parseInt(n)) || [0, 0, 0];
-
-      if (latest[0] > current[0]) {
-        categories.major.push({ pkg, ...info, type: 'major' });
-      } else if (latest[1] > current[1]) {
-        categories.minor.push({ pkg, ...info, type: 'minor' });
-      } else if (latest[2] > current[2]) {
-        categories.safe.push({ pkg, ...info, type: 'patch' });
-      }
+  execute() {
+    const manifest = this.readManifest();
+    const commands = resolveCommands({
+      scripts: this.packageJson.scripts,
+      manifest,
+      hasTsconfig: existsSync('tsconfig.json'),
     });
 
-    return categories;
-  }
+    this.log('Checking outdated packages...');
+    const outdated = this.checkOutdated();
+    const categories = categorizeUpdates(outdated);
 
-  async updateSafePackages(safeUpdates) {
-    if (this.dryRun) {
-      this.log(`[DRY RUN] Would update ${safeUpdates.length} safe packages:`, 'info');
-      safeUpdates.forEach((update) => {
-        this.log(
-          `[DRY RUN] Would update ${update.pkg}: ${update.current} → ${update.latest}`,
-          'info',
-        );
-        this.results.updated.push(update);
-      });
-      return;
+    let changes;
+    let modeLabel;
+    if (this.verify) {
+      const base = this.resolveBase();
+      modeLabel = `verify against ${base.ref} (${base.sha.slice(0, 7)})`;
+      changes = { kind: 'lockfile', entries: this.lockfileChanges(base) };
+    } else if (this.dryRun) {
+      modeLabel = 'dry run';
+      changes = { kind: 'patches', planned: categories.safe };
+    } else {
+      modeLabel = 'patch pass (manual minor/major work still to do)';
+      changes = { kind: 'patches', ...this.applyPatches(categories.safe) };
     }
 
-    this.log(`Updating ${safeUpdates.length} safe packages...`, 'info');
+    this.log('Running gates...');
+    const peers = this.peerGate(categories.major);
+    const commandGates = commands.map((c) => this.commandGate(c));
+    // The hook runs before tests do, so report it in that order.
+    commandGates.splice(
+      commandGates.findIndex((g) => g.name === 'test'),
+      0,
+      this.preCommitGate(),
+    );
+    const audit = this.auditGate();
+    const overrides = this.overrideGate();
+    const gates = [peers.gate, ...commandGates, audit.gate, overrides.gate, this.typesNodeGate()];
 
-    for (const update of safeUpdates) {
-      const result = await this.runCommand(
-        `pnpm update ${update.pkg}`,
-        `Updating ${update.pkg} from ${update.current} to ${update.latest}`,
-      );
+    const mode = this.verify ? 'result' : 'plan';
+    const report = renderReport({
+      mode,
+      modeLabel,
+      date: this.timestamp.formatted,
+      project: this.packageJson.description || this.packageJson.name || 'Unknown Project',
+      changes,
+      gates,
+      categories,
+      peerRows: peers.rows,
+      overrideFindings: overrides.findings,
+      auditDetails: audit.details,
+    });
 
-      if (result.success) {
-        this.results.updated.push(update);
-        this.log(`Updated ${update.pkg}`, 'success');
-      } else {
-        this.results.failed.push({ ...update, error: result.error });
-        this.log(`Failed to update ${update.pkg}: ${result.error}`, 'error');
-      }
-    }
-  }
+    const directory = join(
+      'reports',
+      this.timestamp.year,
+      this.timestamp.monthFolder,
+      'dependencies',
+    );
+    mkdirSync(directory, { recursive: true });
+    const path = join(directory, `package-updates-${this.timestamp.short}-${mode}.md`);
+    writeFileSync(path, report);
 
-  async validateUpdates() {
-    if (this.dryRun) {
-      this.log('[DRY RUN] Would validate updates with TypeScript check', 'info');
-      return true;
-    }
-
-    this.log('Validating updates with TypeScript check...', 'info');
-    const tscResult = await this.runCommand(this.typecheckCommand(), 'TypeScript validation');
-
-    if (!tscResult.success) {
-      this.log('TypeScript errors found after updates!', 'error');
-      return false;
-    }
-
-    this.log('TypeScript validation passed', 'success');
-    return true;
-  }
-
-  typecheckCommand() {
-    try {
-      const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
-      const scripts = packageJson.scripts || {};
-      if (scripts['lint:tsc']) return 'pnpm lint:tsc';
-      if (scripts['typecheck']) return 'pnpm typecheck';
-    } catch {
-      // fall through to default below
-    }
-    return 'pnpm exec tsc --noEmit';
-  }
-
-  generateReport(outdated, audit, categories, highRiskAudit) {
-    const totalVulns = audit?.metadata?.vulnerabilities
-      ? (audit.metadata.vulnerabilities.critical || 0) +
-        (audit.metadata.vulnerabilities.high || 0) +
-        (audit.metadata.vulnerabilities.moderate || 0) +
-        (audit.metadata.vulnerabilities.low || 0) +
-        (audit.metadata.vulnerabilities.info || 0)
-      : 0;
-
-    const hasHighRisk =
-      audit?.metadata?.vulnerabilities?.critical > 0 || audit?.metadata?.vulnerabilities?.high > 0;
-
-    const getVulnBreakdown = () => {
-      if (!highRiskAudit?.advisories) return 'breakdown unavailable';
-      const packageTypes = this.getPackageDependencyType();
-      const vulns = Object.values(highRiskAudit.advisories).map((vuln) => ({
-        isDevDependency: this.isDevDependencyPath(
-          vuln.findings?.[0]?.paths?.[0] || '',
-          packageTypes,
-        ),
-      }));
-      const prodCount = vulns.filter((v) => !v.isDevDependency).length;
-      const devCount = vulns.filter((v) => v.isDevDependency).length;
-      return `🔴 ${prodCount} production, 🟡 ${devCount} development`;
-    };
-
-    const getVulnDetails = () => {
-      if (!highRiskAudit?.advisories) return 'Details not available';
-      const packageTypes = this.getPackageDependencyType();
-      const vulns = Object.values(highRiskAudit.advisories).map((vuln) => ({
-        ...vuln,
-        isDevDependency: this.isDevDependencyPath(
-          vuln.findings?.[0]?.paths?.[0] || '',
-          packageTypes,
-        ),
-      }));
-
-      const prodVulns = vulns.filter((v) => !v.isDevDependency);
-      const devVulns = vulns.filter((v) => v.isDevDependency);
-      let output = '';
-
-      const formatVuln = (vuln) =>
-        `##### ${vuln.severity.toUpperCase()}: ${vuln.title}
-- **Package:** \`${vuln.module_name}\`
-- **Vulnerable versions:** ${vuln.vulnerable_versions}
-- **Patched versions:** ${vuln.patched_versions}
-- **Path:** ${vuln.findings[0]?.paths[0] || 'N/A'}
-- **More info:** ${vuln.url}`;
-
-      if (prodVulns.length > 0) {
-        output += `#### 🔴 PRODUCTION DEPENDENCIES (${prodVulns.length}) - IMMEDIATE ACTION REQUIRED\n\n${prodVulns.map(formatVuln).join('\n\n')}`;
-      }
-      if (devVulns.length > 0) {
-        output += `${prodVulns.length > 0 ? '\n\n' : ''}#### 🟡 DEVELOPMENT DEPENDENCIES (${devVulns.length}) - LOWER PRIORITY\n\n${devVulns.map(formatVuln).join('\n\n')}`;
-      }
-      if (prodVulns.length === 0 && devVulns.length === 0) {
-        output = 'Details not available';
-      }
-
-      return output;
-    };
-
-    const reportContent = `# Package Update Report
-
-**Date:** ${this.reportSetup.timestamp.formatted}
-**Project:** ${this.projectName}
-**Generated by:** Package Update Script
-
-## Summary
-
-- **Safe updates applied:** ${this.results.updated.length}
-- **Updates requiring review:** ${categories.minor.length + categories.major.length}
-- **Failed updates:** ${this.results.failed.length}
-- **Security vulnerabilities:** ${totalVulns}${hasHighRisk ? ` (${getVulnBreakdown()})` : ''}
-
-## ✅ Successfully Updated Packages
-
-${this.results.updated.map((pkg) => `- \`${pkg.pkg}\`: ${pkg.current} → ${pkg.latest}`).join('\n') || 'No packages were updated automatically.'}
-
-## ⚠️ Packages Requiring Manual Review
-
-### Minor Version Updates (Safe but test recommended)
-${categories.minor.map((pkg) => `- \`${pkg.pkg}\`: ${pkg.current} → **${pkg.latest}** (${pkg.type} update)`).join('\n') || 'None'}
-
-### Major Version Updates (Breaking Changes Possible)
-${categories.major.map((pkg) => `- \`${pkg.pkg}\`: ${pkg.current} → **${pkg.latest}** (${pkg.type} update - review breaking changes)`).join('\n') || 'None'}
-
-## 🔒 Security Audit Results
-
-${
-  totalVulns > 0
-    ? `**Total vulnerabilities:** ${totalVulns}
-- **Critical:** ${audit.metadata.vulnerabilities.critical || 0}
-- **High:** ${audit.metadata.vulnerabilities.high || 0}
-- **Moderate:** ${audit.metadata.vulnerabilities.moderate || 0}
-- **Low:** ${audit.metadata.vulnerabilities.low || 0}
-
-${
-  hasHighRisk
-    ? `### 🚨 HIGH-RISK VULNERABILITIES DETECTED
-
-${getVulnDetails()}
-
-🔴 **URGENT:** High/critical vulnerabilities require immediate attention!`
-    : ''
-}
-
-⚠️ **Action required:** Run \`pnpm audit --fix\` to address security issues.`
-    : '✅ No security vulnerabilities found.'
-}
-
-## 📋 Recommended Next Steps
-
-### Immediate Actions
-${this.results.updated.length > 0 ? '1. ✅ Test updated packages in development environment' : '1. No immediate updates applied'}
-2. Run test suite: \`pnpm test\`
-3. Build and validate: \`pnpm build\`
-
-### Manual Review Required
-${categories.minor.length > 0 ? `1. Review ${categories.minor.length} minor updates for compatibility` : ''}
-${categories.major.length > 0 ? `2. Plan migration for ${categories.major.length} major version updates` : ''}
-${totalVulns > 0 ? `3. Address ${totalVulns} security vulnerabilities` : ''}
-
-## 🛠️ Commands for Manual Updates
-
-\`\`\`bash
-# Update minor versions (review changes first)
-${categories.minor.map((pkg) => `pnpm update ${pkg.pkg}`).join('\n') || '# None'}
-
-# Update major versions (test thoroughly)
-${categories.major.map((pkg) => `pnpm update ${pkg.pkg}@latest  # Review breaking changes first`).join('\n') || '# None'}
-
-# Fix security issues
-${
-  hasHighRisk
-    ? `# 🚨 PRIORITY: Fix production high/critical vulnerabilities first
-pnpm audit --audit-level high --prod --fix
-
-# Fix development high/critical vulnerabilities
-pnpm audit --audit-level high --dev --fix
-
-# Then fix remaining issues (all severities)`
-    : '# Fix all security issues'
-}
-pnpm audit --fix
-\`\`\`
-
-## 📊 Update Statistics
-
-- **Total packages checked:** ${Object.keys(outdated).length}
-- **Patch updates applied:** ${this.results.updated.filter((p) => p.type === 'patch').length}
-- **Minor updates pending:** ${categories.minor.length}
-- **Major updates pending:** ${categories.major.length}
-- **Build validation:** ${this.results.buildValid === null ? 'N/A (no safe updates applied)' : this.results.buildValid ? '✅ Passed' : '❌ Failed'}
-
----
-
-**Next Review Date:** ${new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString()}
-**Update Frequency:** Monthly for security patches, quarterly for major updates
-**Risk Level:** ${this.results.updated.length > 0 ? 'Low (safe updates applied)' : 'None (no updates needed)'}
-`;
-
-    writeFileSync(this.reportSetup.fullPath, reportContent);
-    this.log(`Report generated: ${this.reportSetup.fullPath}`, 'success');
-    return this.reportSetup.fullPath;
-  }
-
-  async run() {
-    this.log('Starting package update process...', 'info');
-
-    try {
-      const outdated = await this.checkOutdated();
-      if (Object.keys(outdated).length === 0) {
-        this.log('All packages are up to date!', 'success');
-        return;
-      }
-
-      const audit = await this.runSecurityAudit();
-      const highRiskAudit = await this.getHighRiskVulnerabilities();
-      const categories = this.categorizeUpdates(outdated);
-
-      if (categories.safe.length > 0) {
-        await this.updateSafePackages(categories.safe);
-        this.results.buildValid = await this.validateUpdates();
-
-        if (!this.results.buildValid) {
-          this.log('Updates caused TypeScript errors - manual review needed!', 'error');
-        }
-      } else {
-        this.log('No safe updates available - all updates require manual review', 'warning');
-      }
-
-      const reportPath = this.generateReport(outdated, audit, categories, highRiskAudit);
-      this.log('Package update process completed!', 'success');
-      this.log(`Review the report: ${reportPath}`, 'info');
-    } catch (error) {
-      this.log(`Update process failed: ${error.message}`, 'error');
-      process.exit(1);
-    }
+    for (const gate of gates) this.log(`${gate.name}: ${formatStatus(gate)}`);
+    this.log(`Report: ${path}`);
+    return exitCode(gates);
   }
 }
 
-// CLI interface
-const args = process.argv.slice(2);
-const dryRun = args.includes('--dry-run');
-
-if (args.includes('--help')) {
-  console.log(`
+const HELP = `
 Package Update Script
 
 Usage:
   node update-packages.mjs [options]
 
-Options:
-  --dry-run    Show what would be updated without making changes
-  --help       Show this help message
+Modes:
+  (none)         Apply safe patch updates, run all gates, write a Plan report
+  --dry-run      Change nothing; run the read-only gates, write a Plan report
+  --verify       After manual work: run all gates against the final state,
+                 diff the lockfile against the base, write the Result report
 
-Examples:
-  node update-packages.mjs
-  node update-packages.mjs --dry-run
-`);
-  process.exit(0);
+Options:
+  --base <ref>   Base for --verify (default: merge-base with origin/HEAD,
+                 else main, else master)
+  --help         Show this help message
+
+Commands come from update-packages.json ("commands") when present, otherwise
+from package.json scripts. Exits non-zero if any gate fails.
+`;
+
+function main() {
+  const args = process.argv.slice(2);
+  if (args.includes('--help')) {
+    console.log(HELP);
+    return 0;
+  }
+  const baseIndex = args.indexOf('--base');
+  const base = baseIndex === -1 ? null : args[baseIndex + 1];
+  if (baseIndex !== -1 && (!base || base.startsWith('--'))) {
+    console.error('--base needs a git ref');
+    return 2;
+  }
+  const dryRun = args.includes('--dry-run');
+  const verify = args.includes('--verify');
+  if (dryRun && verify) {
+    console.error('--dry-run and --verify are mutually exclusive');
+    return 2;
+  }
+  if (base && !verify) {
+    console.error('--base only applies to --verify');
+    return 2;
+  }
+  return new PackageUpdater({ dryRun, verify, base }).execute();
 }
 
-const updater = new PackageUpdater({ dryRun });
-updater.run().catch(console.error);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    process.exitCode = main();
+  } catch (error) {
+    console.error(`[update-packages] ${error.message}`);
+    process.exitCode = 1;
+  }
+}

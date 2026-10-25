@@ -13,12 +13,18 @@ something else). Mixing both into one ad-hoc pass each time is slow and
 inconsistent. This skill splits them: a bundled script does the mechanical
 part, the skill instructions carry the agent through the judgment part.
 
+A typecheck alone is not verification. Real update cycles shipped breakage
+that only showed up in the build, the pre-commit hook, at runtime, or after
+an unbounded override jumped a major - while the report said "passed". So
+the script now runs every gate it can find, says plainly which ones it
+could not run, and leaves the final sign-off to a human checklist.
+
 ## What it does
 
 | Piece | Role |
 |---|---|
-| `scripts/update-packages.mjs` | Self-contained script - runs `pnpm outdated`/`pnpm audit`, categorizes updates (patch/minor/major/security), auto-applies safe patches, validates with a typecheck command, writes a Markdown report to `reports/`. Works standalone in any pnpm project; no dependency on anything else in this skill or the target project. |
-| `SKILL.md` | Step-by-step workflow for everything the script doesn't do: fixing misplaced `pnpm-workspace.yaml` overrides, caret/tilde/exact version choices, updating dependency groups together, minimizing overrides, fixing TypeScript errors the updates introduced. |
+| `scripts/update-packages.mjs` | Self-contained script - runs `pnpm outdated`/`pnpm audit`, categorizes updates (patch/minor/major), auto-applies safe patches, and runs every verification gate (peer blockers, typecheck, lint, read-only pre-commit, tests, build, prod/dev audit, override bounds, `@types/node` vs `engines.node`). Writes a **Plan** report (`--dry-run` or patch pass) or, with `--verify` after the manual work, a **Result** report with the lockfile diff and a QA checklist. Skipped gates are reported as skipped, never as passed; exits non-zero if any gate fails. No dependency on anything else in this skill or the target project. |
+| `SKILL.md` | Step-by-step workflow for everything the script doesn't do: fixing misplaced `pnpm-workspace.yaml` overrides, caret/tilde/exact version choices, updating dependency groups together, resolving peer blockers before majors, removing overrides one at a time, fixing TypeScript errors the updates introduced, and the PR sign-off. |
 | `references/reference.md` | Worked examples (illustrative, not instructions) from past update cycles. |
 
 ## Install
@@ -38,10 +44,13 @@ npx skills@1.7.0 update -g -y update-packages
 
 ## Prerequisites
 
-pnpm. TypeScript validation and the dependency-group step are optional - the
-script detects a project's typecheck script (`lint:tsc` or `typecheck`) and
-falls back to `pnpm exec tsc --noEmit`, or skips validation entirely if the
-project has none.
+pnpm, git (for `--verify`) and npm (for the peer pre-flight registry
+lookup). Everything else is optional: the script detects typecheck, lint,
+test and build commands from `package.json` scripts and lint-staged from its
+JSON config, and reports a gate as `skipped (reason)` when the project has
+no such command. An optional `update-packages.json` at the project root pins
+commands, disables gates, and marks commands that need external
+prerequisites so they are never run automatically (see `SKILL.md` Step 0).
 
 ## Wiring the script into a project (optional)
 
@@ -52,7 +61,8 @@ If you want `pnpm packages:check`/`pnpm packages:update` to work directly
 ```json
 "scripts": {
   "packages:check": "node <path-to-skill>/scripts/update-packages.mjs --dry-run",
-  "packages:update": "node <path-to-skill>/scripts/update-packages.mjs"
+  "packages:update": "node <path-to-skill>/scripts/update-packages.mjs",
+  "packages:verify": "node <path-to-skill>/scripts/update-packages.mjs --verify"
 }
 ```
 

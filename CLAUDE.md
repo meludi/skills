@@ -13,6 +13,8 @@ No per-bucket `README.md`. The root `README.md`'s `## Buckets` list is the singl
 
 `SKILL.md` sits at the top level of the skill's folder. Supporting files go in subfolders, never flat alongside `SKILL.md`: `references/` for material meant to be read (templates, snippets, checklists), `scripts/` for executable code. Update every path reference in `SKILL.md` (and in any file that points at another) when moving files.
 
+Tests for a skill's scripts live outside the skill folder, in `tests/<skill-name>/` at the repo root, so they aren't installed into target projects (where their test runner would pick them up). Run them with `node --test tests/<skill-name>/*.test.mjs` (Node built-ins only, no dependencies).
+
 ## Writing rules
 
 - Everything in a skill's own folder (its `SKILL.md` and whatever sits alongside it) must stay **project-agnostic** — no client names, no project-specific incident details, no domain vocabulary from any one target project. It has to be usable in any project matching the skill's stated prerequisites.

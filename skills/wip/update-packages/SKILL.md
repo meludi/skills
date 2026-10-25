@@ -1,6 +1,6 @@
 ---
 name: update-packages
-description: Safely update npm/pnpm packages in any pnpm project - fixes security vulnerabilities, increments version numbers explicitly, cleans up overrides, validates TypeScript. Use when packages need updating, a security audit fails, or after running the bundled check script.
+description: Safely update npm/pnpm packages in any pnpm project - fixes security vulnerabilities, increments version numbers explicitly, keeps overrides bounded, checks peer blockers before majors, and verifies the final state with gates (typecheck, lint, pre-commit, tests, build, audit) plus a QA checklist. Use when packages need updating, a security audit fails, or after running the bundled check script.
 user-invocable: true
 allowed-tools: Bash Read Edit Write
 ---
@@ -8,51 +8,120 @@ allowed-tools: Bash Read Edit Write
 # Package Update Skill
 
 Follow this workflow step-by-step when updating packages in a pnpm project.
-It is project-agnostic: it only assumes pnpm and (optionally) TypeScript.
+It is project-agnostic: it assumes pnpm, git (for `--verify`) and npm (for the
+registry lookup of peer ranges); TypeScript, lint-staged and test/build
+scripts are optional.
 
 ## Step 0: Locate or run the check script
 
 This skill bundles `scripts/update-packages.mjs` - a self-contained script
-(no dependency on anything else in the target project) that queries
-`pnpm outdated`/`pnpm audit`, auto-applies safe patch updates, validates
-with a typecheck command, and writes a Markdown report to `reports/`.
+(no dependency on anything else in the target project). It has three modes:
 
-- If the target project already wires it up (e.g. a `packages:check`/
-  `packages:update` script in `package.json` pointing at a copy of this
-  script), use that: `pnpm packages:check` (dry run) / `pnpm packages:update`.
+| Mode | Changes | Report |
+|---|---|---|
+| `--dry-run` | nothing; command gates are skipped, read-only gates run | **Plan** |
+| (none) | applies safe patch updates, then runs every gate | **Plan** (manual work still to do) |
+| `--verify [--base <ref>]` | nothing; runs every gate against the final state, lists changed packages from the lockfile diff against the base (default: merge-base with `origin/HEAD`, else `main`/`master`) | **Result** with QA checklist |
+
+- If the target project already wires it up (e.g. `packages:check`/
+  `packages:update`/`packages:verify` scripts in `package.json` pointing at
+  this script), use those.
 - Otherwise, run the bundled script directly from the project root, with
   the project as the working directory:
   ```bash
   node <path-to-this-skill>/scripts/update-packages.mjs --dry-run
   node <path-to-this-skill>/scripts/update-packages.mjs
+  node <path-to-this-skill>/scripts/update-packages.mjs --verify
   ```
   (`<path-to-this-skill>` is wherever this skill was installed, e.g.
   `.claude/skills/update-packages`.)
 
-Read the generated report in `reports/` and identify:
-- Safe patch updates (auto-applied)
-- Minor updates (apply individually)
-- Major updates (review carefully)
-- Security vulnerabilities (categorize prod vs dev)
+Every mode runs all gates, records each as `passed` / `failed` /
+`skipped (reason)`, and exits non-zero if any failed. A gate that could not
+run is `skipped`, never `passed` - don't describe a skipped gate as verified.
 
-## Step 1: Fix Override Location
+| Gate | Fails when |
+|---|---|
+| `peers` | `--verify`: an installed direct dependency's peer range is unmet. Otherwise it is a preflight for pending majors: `passed` only when none is blocked, `skipped` when one is blocked or the registry lookup failed |
+| `typecheck`, `lint`, `test`, `build` | the command exits non-zero |
+| `pre-commit` | a lint-staged command fails, run read-only (`--fix`/`--write` removed, `prettier --check`) on one tracked file per glob. Never stages. A tool that writes without such a flag still writes - check `git status` afterwards |
+| `audit` | high/critical vulnerabilities in **production** dependencies (dev counts are reported only) |
+| `override-bounds` | an override has no upper bound (see Step 5) |
+| `types-node` | the `@types/node` major is above the lowest major allowed by `engines.node` |
 
-**IMPORTANT**: `pnpm audit --fix` sometimes writes overrides to `pnpm-workspace.yaml` instead of `package.json`. Always check:
+Commands are auto-detected from `package.json` scripts (`lint:tsc`/
+`typecheck`/`type-check`, `lint`, `test:unit`/`test`, `build`) and run as
+they are. If a detected `test` or `build` script reaches an external
+service (database, storage, mail, payment) - common for integration tests
+and some framework builds - pin a safe command or mark it with `requires`
+in the manifest before the first run. A project can pin them in
+an optional `update-packages.json` at its root:
 
-```bash
-cat pnpm-workspace.yaml
-```
-
-If overrides are in `pnpm-workspace.yaml`, move them to `package.json`:
 ```json
-"pnpm": {
-  "overrides": {
-    "lodash@<=4.17.23": ">=4.18.0"
+{
+  "commands": {
+    "typecheck": "pnpm tsc -b",
+    "lint": false,
+    "test:int": "pnpm vitest run --project int",
+    "build": { "run": "pnpm build", "requires": "a disposable database in DATABASE_URL" }
   }
 }
 ```
 
-And clean `pnpm-workspace.yaml` to only contain valid fields like `ignoredBuiltDependencies`.
+A string replaces the detected command, `false` disables the gate, extra
+keys add gates, and a command with `requires` (external prerequisites) is
+never run automatically - it is reported as `skipped (requires ...)` and
+becomes a QA checklist item.
+
+Read the generated report in `reports/` and identify:
+- Safe patch updates (applied, or planned in a dry run)
+- Changed direct dependencies (`--verify`; transitive changes such as those
+  an override causes are not listed - use `pnpm why` for those)
+- Minor updates (apply individually)
+- Major updates and what blocks them (see Step 3b)
+- Security vulnerabilities (prod vs dev)
+- Failing gates
+
+## Step 1: Fix Override Location
+
+Where overrides belong depends on the pnpm major. Check it first, along
+with both files that can hold overrides:
+
+```bash
+pnpm --version
+cat pnpm-workspace.yaml
+grep -A20 '"pnpm"' package.json
+```
+
+**pnpm 11 and later:** pnpm no longer reads the `pnpm` field of
+`package.json` at all - overrides there are silently ignored, and the
+vulnerability they were meant to fix is back. Overrides belong in
+`pnpm-workspace.yaml`:
+
+```yaml
+overrides:
+  'lodash@<=4.17.23': '>=4.18.0 <5.0.0'
+```
+
+If `package.json` still has a `pnpm.overrides` block (or other `pnpm`
+settings), move them to `pnpm-workspace.yaml` and delete the `pnpm` field.
+
+**pnpm 10 and earlier:** keep overrides in `package.json`. `pnpm audit
+--fix` sometimes writes them to `pnpm-workspace.yaml` instead; move them:
+
+```json
+"pnpm": {
+  "overrides": {
+    "lodash@<=4.17.23": ">=4.18.0 <5.0.0"
+  }
+}
+```
+
+and leave `pnpm-workspace.yaml` with only the fields that version reads
+there (e.g. `packages`, `ignoredBuiltDependencies`).
+
+Either way, keep each project's overrides in exactly one file - an entry in
+both makes it unclear which one pnpm applied.
 
 ## Step 2: Update Direct Dependencies with Carets
 
@@ -87,6 +156,21 @@ pnpm install @scope/pkg-a@^X.X.X @scope/pkg-b@^X.X.X @scope/pkg-c@^X.X.X
 
 See [reference.md](references/reference.md) for a worked example (Payload CMS).
 
+## Step 3b: Check Peer Blockers Before Each Major
+
+Before attempting a major update, read the "Blocked by" column of the
+report's Major table. It lists peers the new version needs that the
+installed tree doesn't satisfy, and installed packages whose peer range
+excludes the new version (for example a linter major that its plugins don't
+support yet, or a build-tool plugin that needs the next major of the build
+tool itself). The column is recomputed on every run from the registry and
+`node_modules`; nothing is cached.
+
+- Blocked: either update the blocker in the same step, or defer the major
+  and say why in the PR. Don't install it to "see what happens".
+- `nothing found` only covers the root package's direct dependencies and
+  ranges the matcher understands - still read the major's release notes.
+
 ## Step 4: Apply Minor Updates Explicitly
 
 Update version numbers explicitly in package.json (not just in node_modules):
@@ -101,11 +185,23 @@ This ensures `package.json` reflects the actual installed version.
 
 **Goal: Minimize overrides** - they are a workaround for slow third-party maintainers.
 
-**Strategy:**
-1. Remove ALL old overrides
-2. Run clean install: `rm -rf node_modules pnpm-lock.yaml && pnpm install`
-3. Run `pnpm audit`
-4. Only add back overrides for remaining transitive dependency issues
+**Every override is bounded:** `>=X <nextMajor` (on 0.x: `<0.(minor+1).0`),
+never a bare `>=X`. An unbounded override lets pnpm resolve the newest major
+of the transitive package, which silently breaks the packages that depend on
+the old one. The `override-bounds` gate fails on unbounded overrides and
+suggests the bounded form.
+
+**Strategy - remove overrides one at a time:**
+1. Remove a single override and run `pnpm install`
+2. Run `pnpm why <package>` and compare the resolved versions with what the
+   override forced. If a version went *down* (an exact pin somewhere in the
+   tree is now exposed), or a vulnerable version is back, restore the
+   override
+3. Run `pnpm audit`; keep the removal only if nothing regressed
+4. Repeat for the next override, keeping the lockfile in place so each
+   `pnpm install` changes only what that one removal affects - a clean
+   reinstall re-resolves everything at once and hides which removal caused
+   a downgrade
 
 **Do NOT add overrides for:**
 - Packages you can update directly (use caret instead)
@@ -121,7 +217,9 @@ pnpm audit --fix
 pnpm install
 ```
 
-**After running**, always check if overrides landed in the wrong file (see Step 1).
+**After running**, check that the overrides landed in the file your pnpm
+version reads (see Step 1), and add an upper bound to every override it wrote - `pnpm audit
+--fix` writes bare `>=X` values (see Step 5).
 
 ## Step 7: Clear Stale Build/Type Caches
 
@@ -139,14 +237,30 @@ Updates to UI/animation libraries sometimes need a type assertion after a
 React or framework major bump. Diagnose from the actual error message - see
 [reference.md](references/reference.md) for a worked example (Motion/Framer).
 
-## Step 9: Validate
+## Step 9: Verify the Final State
 
-Use whatever typecheck/lint and audit commands the project defines, e.g.:
+After all manual work (minors, majors, override cleanup), run:
 
 ```bash
-pnpm lint:tsc    # or: pnpm typecheck / pnpm exec tsc --noEmit
-pnpm audit       # Should show 0 or only low-severity dev vulnerabilities
+node <path-to-this-skill>/scripts/update-packages.mjs --verify
 ```
+
+The Result report is the only one that describes the final state; Plan
+reports and commit messages don't replace it. Then:
+
+1. Fix every `failed` gate, or explain it in the PR.
+2. For every `skipped` gate, either run it by hand or say why skipping is
+   acceptable.
+3. Copy the report's QA checklist into the PR description. It covers
+   changelog impact, a runtime smoke test of the surfaces the changed
+   packages touch (types and tests miss runtime-only breakage), and skipped
+   gates. The items stay open until the user confirms them - never tick
+   them on the user's behalf.
+
+**External services** (storage, mail, payment, ...) without an isolated test
+environment are never tested automatically against production. Put them in
+`update-packages.json` as a command with `requires`, or leave them as a QA
+item for the user.
 
 ## Decision Guide: What NOT to update automatically
 

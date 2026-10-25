@@ -12,11 +12,11 @@ project-agnostic.
 "motion": "^12.23.25",
 "pnpm": {
   "overrides": {
-    "brace-expansion@>=1.0.0 <=1.1.11": ">=1.1.12",
-    "glob@>=10.2.0 <10.5.0": ">=10.5.0",
-    "tar-fs@>=3.0.0 <3.1.1": ">=3.1.1",
-    "tmp@<=0.2.3": ">=0.2.4",
-    "jws@<3.2.3": ">=3.2.3"
+    "brace-expansion@>=1.0.0 <=1.1.11": ">=1.1.12 <2.0.0",
+    "glob@>=10.2.0 <10.5.0": ">=10.5.0 <11.0.0",
+    "tar-fs@>=3.0.0 <3.1.1": ">=3.1.1 <4.0.0",
+    "tmp@<=0.2.3": ">=0.2.4 <0.3.0",
+    "jws@<3.2.3": ">=3.2.3 <4.0.0"
   }
 }
 ```
@@ -27,17 +27,24 @@ project-agnostic.
 "motion": "^12.38.0",
 "pnpm": {
   "overrides": {
-    "lodash@<=4.17.23": ">=4.18.0",
-    "dompurify@<3.4.0": ">=3.4.0",
-    "postcss@<8.5.10": ">=8.5.10",
-    "tmp@<=0.2.3": ">=0.2.4",
-    "brace-expansion@>=2.0.0 <2.0.3": ">=2.0.3",
-    "uuid@<14.0.0": ">=14.0.0"
+    "lodash@<=4.17.23": ">=4.18.0 <5.0.0",
+    "dompurify@<3.4.0": ">=3.4.0 <4.0.0",
+    "postcss@<8.5.10": ">=8.5.10 <9.0.0",
+    "tmp@<=0.2.3": ">=0.2.4 <0.3.0",
+    "brace-expansion@>=2.0.0 <2.0.3": ">=2.0.3 <3.0.0",
+    "uuid@<14.0.0": ">=14.0.0 <15.0.0"
   }
 }
 ```
 
 **Result:** 65 → 0 vulnerabilities.
+
+Every override value carries an upper bound. In a real update cycle an
+unbounded `brace-expansion` override resolved to the newest major, and the
+glob-matching package that depended on the old major broke. Removing a
+`brace-expansion` override in another cycle exposed an exact `2.0.1` pin
+deeper in the tree - a silent downgrade only `pnpm why` showed, which is why
+overrides are removed one at a time (skill Step 5).
 
 ---
 
@@ -77,19 +84,22 @@ design system split across multiple npm packages).
 
 ---
 
-## Common pnpm audit --fix Bug
+## Common pnpm audit --fix Pitfalls
 
-`pnpm audit --fix` can incorrectly write overrides to `pnpm-workspace.yaml`:
+`pnpm audit --fix` always writes overrides unbounded, and on pnpm 10 and
+earlier it can write them to `pnpm-workspace.yaml` instead of `package.json`:
 
 ```yaml
-# WRONG - pnpm-workspace.yaml should NOT have this:
+# pnpm-workspace.yaml after `pnpm audit --fix`
 overrides:
   lodash@<=4.17.23: '>=4.18.0'
   dompurify@<3.4.0: '>=3.4.0'
 ```
 
-**Always move to `package.json` after running `pnpm audit --fix`** (see the
-skill's Step 1).
+**After running it, bound each value** (`'>=4.18.0 <5.0.0'`). On pnpm 11
+and later this file is the right place - pnpm no longer reads the `pnpm`
+field of `package.json`. On pnpm 10 and earlier, move the entries to
+`package.json` (see the skill's Step 1).
 
 ---
 
@@ -141,11 +151,12 @@ depend on the project's own dependency tree at the time.
 ## Script Commands
 
 ```bash
-node <skill>/scripts/update-packages.mjs --dry-run   # Dry-run - see what would update
-node <skill>/scripts/update-packages.mjs              # Apply safe patch updates only
+node <skill>/scripts/update-packages.mjs --dry-run   # Plan - change nothing
+node <skill>/scripts/update-packages.mjs             # Apply safe patches, run gates, Plan report
+node <skill>/scripts/update-packages.mjs --verify    # After manual work: Result report + QA checklist
 pnpm audit              # Check security vulnerabilities
-pnpm audit --fix        # Auto-fix (check pnpm-workspace.yaml after!)
-pnpm lint:tsc           # Validate TypeScript (or the project's own typecheck script)
+pnpm audit --fix        # Auto-fix (check override location for your pnpm major, bound the values!)
+pnpm why <package>      # Which version resolved and why - after removing an override
+npm view <pkg>@<ver> peerDependencies   # Peer ranges of a major before trying it
 rm -rf .next            # Clear Next.js cache (fixes .next/types errors) - if using Next.js
-rm -rf node_modules pnpm-lock.yaml && pnpm install  # Clean install
 ```
