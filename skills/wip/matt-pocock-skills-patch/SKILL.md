@@ -102,27 +102,44 @@ Read every file under this skill's own `references/` and `scripts/`
 subfolders before writing anything, so you're copying current content, not
 a stale mental summary.
 
-### 1. `docs/agents/issue-tracker.md` — full replacement, not a diff
+Before any project write, inspect patch markers in both `docs/agents/issue-tracker.md`
+and `CLAUDE.md`. Duplicate, unmatched, or nested markers stop the whole application
+without writes until reconciled. This preflight does not provide rollback for
+later failures; report any partial application.
 
-Copy this skill's reference file for the detected flavor —
-`references/issue-tracker.md` (local-markdown) or
-`references/issue-tracker-github.md` (GitHub) — over the project's existing
-`docs/agents/issue-tracker.md`, prefixed with this maintenance note right
-after the title line (`# Issue tracker: Local Markdown` or `# Issue tracker:
-GitHub`):
+### 1. `docs/agents/issue-tracker.md` — managed section and project conventions
+
+Use `references/issue-tracker.md` (local-markdown) or
+`references/issue-tracker-github.md` (GitHub) as the source of the shared tracker
+contract. Keep the project's title and tracker-specific settings outside a
+managed section delimited by:
 
 ```markdown
-> Maintained by the `matt-pocock-skills-patch` skill
-> (`~/.claude/skills/matt-pocock-skills-patch/`). To change anything below,
-> edit that skill's issue-tracker reference file and re-run the skill here
-> — don't hand-edit this file, the next re-run will overwrite it.
+<!-- matt-pocock-skills-patch:tracker:start -->
+> Shared tracker contract from the `matt-pocock-skills-patch` skill.
+> Change the original skill repository and update the installation before
+> re-applying; do not edit an installed skill copy. Keep project settings
+> outside this section. Re-application updates only this section.
+
+<matching reference content, excluding its top-level title>
+<!-- matt-pocock-skills-patch:tracker:end -->
 ```
 
-Before overwriting, check the existing file for anything project-specific
-that isn't in the template (a customized tracker path, a PR-triage-surface
-flag, extra conventions someone added) and preserve it by merging rather
-than blindly clobbering. If the file doesn't exist yet, just write it (with
-the note).
+On first application, reconcile existing shared rules with the reference and
+show the proposed migration before writing. Move project settings (tracker
+paths, PR-triage flag, extra conventions) outside the section, preserving their
+meaning; do not leave duplicate shared rules outside it. Project settings may
+specialize reference defaults, but a conflicting behavioral rule needs an explicit
+user decision before replacement. Record any approved exception outside the
+section and identify the shared rule it overrides.
+
+On re-application, preserve everything outside the section. Compare its current
+content with the new reference. An identical section needs no write or replacement
+question; report it unchanged. Show any proposed diff; ask about unexplained
+local edits or conflicts rather than discarding them. Duplicate, unmatched, or
+nested markers stop the update until reconciled. If the file is missing, create
+it with the detected title and managed section. Resolve the currently invoked
+skill's actual location; never assume a global installation path.
 
 ### 2. The audit script — stays here, nothing to copy
 
@@ -139,21 +156,29 @@ Read this skill's `references/claude-md-snippet.md` and insert its
 unresolved-tickets overview` variant matching the detected flavor (the file
 carries one variant per flavor — use the matching one, not both), under the
 project's `CLAUDE.md` `## Agent skills` heading (create the heading if it
-doesn't exist yet). If a subsection already exists (re-running this skill,
-or the user already has an equivalent), don't duplicate it — ask the user
-whether to replace it.
+doesn't exist yet). Leave identical subsections unchanged, including unmarked
+legacy subsections; adding markers to legacy content is a proposed migration.
+For differing existing or equivalent subsections, show the difference and ask
+whether to replace or retain the project choice. Never insert a duplicate.
 
-The model choice in the snippet (`opus`) is a default, not a mandate —
-confirm with the user whether that's what they actually want for this
-project before writing it in.
+Wrap inserted subsections in their own paired markers using the same format:
+`matt-pocock-skills-patch:code-review`, `matt-pocock-skills-patch:audit`, and
+`matt-pocock-skills-patch:commit-citations` (step 5). Keep project rules outside
+these sections; use the same migration, conflict, and marker checks as step 1.
+
+The snippet offers `opus` as an unverified project preference, not an assessed
+quality floor. Confirm that choice with the user before inserting it; do not
+infer availability or review suitability from the name. See the snippet for the
+boundary with `which-model` recommendations.
 
 ### 4. Review/QA checklist — offer, don't force
 
 This one is **not** written automatically, and transfers between flavors
 unchanged — it's a procedural rule about ticket bodies, not a tracker
 feature. Ask the user: does this project have (or will it have) a
-wayfinder map that overrides "Plan, don't do" — i.e. carries execution into
-the map itself via task tickets, rather than staying pure decisions? If
+wayfinder map that overrides "Plan, don't do" — i.e. carries implementation into
+the map itself, rather than staying pure decisions? Confirmed prerequisite
+`task` tickets remain planning work; implementation uses its own marker. If
 yes, show them this skill's `references/review-qa-block.md` and ask
 whether they want it added to that map's `## Notes` (local-markdown:
 `map.md`'s `## Notes`; GitHub: the map issue's body, under its own `##
@@ -165,11 +190,12 @@ reference for the semantics, not a copy-paste demand).
 
 Read this skill's `references/commit-citation-snippet.md` and insert the
 variant matching the detected flavor (the file carries one variant per
-flavor — use the matching one, not both) under the project's `CLAUDE.md`
+flavor — use the matching one, not both). Copy only the citation paragraph,
+omitting the variant heading and selection note, under the project's `CLAUDE.md`
 `## Git & Commits` heading (create the heading if it doesn't exist yet,
-right after the project's own commit-message rules if any). If the
-subsection already exists (re-running this skill, or the user already has
-an equivalent), don't duplicate it — ask the user whether to replace it.
+right after the project's own commit-message rules if any). Use step 3's
+unchanged-content and migration rules for existing or equivalent subsections;
+never insert a duplicate.
 
 ## Why each patch exists
 
@@ -206,15 +232,15 @@ and matters when someone asks "why isn't this just upstream wayfinder."
   open, across every map, after weeks away") instead of requiring a manual
   walk through every map file or issue.
 - **Review/QA checklist**: only relevant for maps using the
-  execution-in-map override wayfinder already supports (a task ticket
+  execution-in-map override wayfinder already supports (implementation
   living inside the map's own `issues/` folder or linked as a sub-issue,
   per step 4 above). Pulled from a real incident: such a ticket got marked
   resolved before its live/manual verification had actually run, because
   "resolved" was read as "code compiles" rather than "verified done." A
-  checklist that must be fully ticked before marking a task ticket resolved
+  checklist that must be fully ticked before marking delivered code complete
   closes that gap.
-- **Code review model policy**: a reasoning-quality floor for
-  `/code-review` (opus for its Standards/Spec sub-agents) independent of
+- **Code review model policy**: an explicitly unverified project preference for
+  `/code-review` (opus for its Standards/Spec sub-agents), independent of
   whatever model is driving the implementing session - not a wayfinder
   concern specifically, but small and generic enough to travel with this
   same patch set.
@@ -235,31 +261,18 @@ back one specific patch out of a project without the others.
 
 | Patch | Where it lives | Independently removable today? |
 | --- | --- | --- |
-| `Parked` status | `docs/agents/issue-tracker.md` (local) / `issue-tracker-github.md` (GitHub), woven into the same prose as the `Task:` field/comment | **No** - the file is a full replacement, not a diff; no marker separates the two |
-| `Task:` field/comment | same file as above, per flavor | **No** - same reason |
+| `Parked` status | managed tracker section in `docs/agents/issue-tracker.md`, sourced from the matching flavor reference | **No** - shares a managed section with classification and `Task:` rules |
+| `Task:` field/comment | same section as above, per flavor | **No** - same reason |
 | `audit` script + its `TRIAGE` reporting | `scripts/audit.py` (local) / `scripts/audit_github.py` (GitHub), plus its own `SKILL.md` mode and `CLAUDE.md` subsection | **Yes** - its own file(s) and its own `CLAUDE.md` subsection |
 | Review/QA checklist | `references/review-qa-block.md` (shared, both flavors) | **Yes** - already opt-in, never written automatically (see step 4 above) |
 | Code review model policy | its own `CLAUDE.md` subsection | **Yes** - already its own subsection, offered/replaced independently of the audit-script one (see step 3 above) |
 | Commit message ticket/ADR citation | `references/commit-citation-snippet.md`, its own `CLAUDE.md` subsection under `## Git & Commits` | **Yes** - its own file and subsection, under a different heading than the other `CLAUDE.md` insertions (see step 5 above) |
 
-`Parked` and `Task:` are stuck together because `docs/agents/issue-tracker.md`
-is written as one continuous document, not as addressable blocks - splitting
-them apart would need restructuring that file first. Two ways to do that,
-not yet built, different cost:
-
-- **Structural only**: wrap each patch's prose in the file with a marker
-  comment (e.g. `<!-- patch:parked-status -->` ... `<!-- /patch:parked-status -->`),
-  so a human or agent can find and delete one block by hand. No automation,
-  no state to track - just makes manual removal safe and unambiguous instead
-  of "find the right paragraphs and hope nothing else depends on them."
-- **True/false flag system**: a config file in the target project (e.g.
-  `docs/agents/matt-pocock-skills-patch.md` with `parked-status: true`,
-  `task-field: true`, ...) that `apply` reads on every run, writing or
-  removing each patch's block to match. Needs idempotent add/remove logic
-  per block, and has to not clobber the project-specific merges step 1
-  already preserves when re-applying - a real feature, not a doc change,
-  and meaningfully more to build and keep correct than the structural
-  option.
+The tracker marker separates shared rules from project settings; it does not
+make `Parked`, classification, and `Task:` independently removable. Removing one
+requires reconciling the matching reference and audit contract first. There is
+no per-feature flag system or automatic merge engine; these are agent-executed
+migration instructions.
 
 ## After applying
 

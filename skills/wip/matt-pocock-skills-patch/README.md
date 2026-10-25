@@ -12,7 +12,14 @@ Vanilla wayfinder marks a ticket `resolved` once a decision is made — never "b
 
 ## What it does
 
-Full-replaces `docs/agents/issue-tracker.md` with a patched version matching the target project's tracker flavor (local-markdown or GitHub Issues), and inserts a code-review model policy plus a wayfinder-audit-script pointer into `CLAUDE.md`.
+Maintains a marked section of `docs/agents/issue-tracker.md` for the target
+tracker flavor (local-markdown or GitHub Issues), preserving project settings
+outside it. Separate marked sections in `CLAUDE.md` hold an unverified project
+reviewer preference, an audit pointer, and optional commit citations. The source
+skill repository owns shared rules; the target project owns settings and explicit
+exceptions. First application reconciles existing content; re-application shows
+the proposed diff and asks about unexplained edits or conflicts. See `SKILL.md`
+for migration and marker checks.
 
 | Addition | Local-markdown | GitHub |
 |---|---|---|
@@ -54,7 +61,7 @@ Four categories per effort/map, not a full task list. An effort/map with nothing
 1. **`FRONTIER`/`CLAIMED`/`BLOCKED`/`PARKED`** — `research`/`prototype`/`grilling` and confirmed prerequisite `task` tickets (local) or `wayfinder:research`/`wayfinder:prototype`/`wayfinder:grilling`-labelled issues (GitHub) that aren't resolved yet (local: own `Status:` isn't `resolved`; GitHub: not closed).
 2. **`NO-TASK`** — resolved/closed tickets of type `grilling` or `prototype` with no `Task:` field (local) or `Task:` comment (GitHub) yet (resolved `research`/task tickets excluded from this check).
 3. **`TRIAGE`** — `Type: implementation` tickets (local) or `implementation`-labelled issues (GitHub), created by mattpocock's own `to-tickets` skill. Shown with their raw status string/label verbatim — `to-tickets` uses its own 5-role vocabulary (`needs-triage`/`needs-info`/`ready-for-agent`/`ready-for-human`/`wontfix`, see `docs/agents/triage-labels.md` for the project's actual label strings) instead of this patch's `claimed`/`resolved`/`parked`.
-   - None of the five roles mean "done". Local-markdown's accepted extension: once a task ticket is verified done, overwrite its `Status:` line with `resolved` in place. GitHub needs no such extension — its native closed state already means "done". Use `--no-resolved` (or `--nr`) to drop those from the report afterward.
+   - None of the five roles mean "done". Local-markdown's accepted extension: once an implementation ticket is verified done, overwrite its `Status:` line with `resolved` in place. GitHub needs no such extension — its native closed state already means "done". Use `--no-resolved` (or `--nr`) to drop those from the report afterward.
    - `to-tickets`' own template never writes the marker itself — add `Type: implementation` (local) or the `implementation` label (GitHub) to each ticket right after publishing. Missing markers now require classification review.
 
 4. **`REVIEW`/`UNKNOWN`** — ambiguous legacy or conflicting types and unavailable required data. These remain visible, including closed legacy tickets with `--no-resolved`; the audit exits 1 until resolved.
@@ -78,7 +85,7 @@ npx skills@1.7.0 update -p -y matt-pocock-skills-patch
 | When | Do this |
 |---|---|
 | After install | Run `/matt-pocock-skills-patch` (`apply` mode) to apply the patches into the target project. |
-| After `npx skills update` | Re-run `/matt-pocock-skills-patch` to re-apply the refreshed `docs/agents/issue-tracker.md` and `CLAUDE.md` content — `npx skills update` only refreshes this skill's own files, not those one-time copies. Safe to re-run: it checks for and preserves project-specific additions before overwriting. |
+| After `npx skills update` | Re-run `/matt-pocock-skills-patch` to review and refresh its managed sections — the update only refreshes the installed skill, not project copies. Unmarked legacy content needs reconciliation first; project settings outside managed sections are preserved. |
 
 ## Prerequisites
 

@@ -370,9 +370,9 @@ export function toInvocation(command) {
 }
 
 /**
- * A read-only run of the project's lint-staged config: one tracked file per
- * glob, with fixing/writing flags removed, so breakage that would only show
- * up in the pre-commit hook surfaces before committing. Never stages.
+ * Run the project's lint-staged config on one tracked file per glob with
+ * known fixing/writing flags removed. Commands may still write files;
+ * inspect the working-tree diff afterwards. Never stages.
  */
 export function planPreCommitChecks(config, trackedFiles) {
   return Object.entries(config).map(([glob, commands]) => {

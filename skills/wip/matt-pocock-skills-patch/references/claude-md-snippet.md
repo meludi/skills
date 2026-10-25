@@ -1,6 +1,19 @@
 ### Code review model policy
 
-Spawn `/code-review`'s Standards and Spec sub-agents with `model: opus` by default, regardless of the model driving the invoking (implementing) session — a reasoning-quality floor that, in the common case, also reviews with a different model than the one that wrote the code. If the user names a different model when invoking review (e.g. "review with sonnet"), use that instead — Claude family only (sonnet/opus/haiku/fable); other providers are out of scope. No cost/latency gate before spawning. This convention lives here, not in the pinned `.agents/skills/code-review/SKILL.md` — see `docs/agents/skills-overview.md`, "Overriding a pinned skill", for why.
+The project preference for `/code-review`'s Standards and Spec sub-agents is
+`model: opus`, subject to confirmed access and the client's supported model IDs.
+This is an unverified project choice, not evidence of review suitability or
+independent review. A review by the work model is self-review. If the user names
+another supported Claude model, use that explicit choice; other providers are
+outside this project policy. Clarify unavailable models rather than silently
+substituting one.
+
+When asked for a model recommendation, use `which-model` if installed: its
+catalog owns assessed suitability and review eligibility. An empty eligible set
+remains no recommendation; this project preference does not establish a catalog
+review relationship. The user may explicitly choose an unverified reviewer.
+Keep this project policy in `CLAUDE.md`; leave pinned installed skills unchanged
+so skill updates preserve the project choice.
 
 ### Wayfinder unresolved-tickets overview — local-markdown flavor
 

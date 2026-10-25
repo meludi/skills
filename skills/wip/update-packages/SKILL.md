@@ -56,7 +56,7 @@ run is `skipped`, never `passed` - don't describe a skipped gate as verified.
 |---|---|
 | `peers` | `--verify`: an installed direct dependency's peer range is unmet. Otherwise it is a preflight for pending majors: `passed` only when none is blocked, `skipped` when one is blocked or the registry lookup failed |
 | `typecheck`, `lint`, `test`, `build` | the command exits non-zero |
-| `pre-commit` | a lint-staged command fails, run read-only (`--fix`/`--write` removed, `prettier --check`) on one tracked file per glob. Never stages. A tool that writes without such a flag still writes - check `git status` afterwards |
+| `pre-commit` | a lint-staged command fails on one tracked file per glob. Known write options are removed (`--fix`/`--write`, `prettier --check`), but commands may still write files. Never stages; check `git status` afterwards |
 | `audit` | high/critical vulnerabilities in **production** dependencies (dev counts are reported only) |
 | `override-bounds` | an override has no upper bound (see Step 5), or - on pnpm 11+ - overrides still sit in `package.json`, where pnpm ignores them (see Step 1) |
 | `types-node` | the `@types/node` major is above the lowest major allowed by `engines.node` |

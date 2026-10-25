@@ -4,7 +4,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 ## Conventions
 
-- **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
+- **Create an issue**: `gh issue create --title "..." --body "..."`. Use temporary UTF-8 files with `--body-file` for multi-line bodies.
 - **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
 - **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
@@ -13,6 +13,11 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Close**: `gh issue close <number> --comment "..."`
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
+
+For manual dependency inspection when native dependencies are unavailable, retain
+the repository's `Blocked by: #<n>, #<n>` fallback in the issue body. Check every
+referenced blocker explicitly; this fallback does not make an API-based audit
+complete or authorize treating unavailable dependency data as an empty list.
 
 ## Pull requests as a triage surface
 
@@ -34,13 +39,47 @@ Create a GitHub issue.
 
 Read it as in **Read an issue** above.
 
+<!-- matt-pocock-skills-patch:tracker:start -->
+> Shared tracker contract from
+> `skills/wip/matt-pocock-skills-patch/references/issue-tracker-github.md`.
+> Edit that original source and refresh this section together. Installed skill
+> copies are not the source. Repository conventions stay outside this section.
+
+Issues and specs live in GitHub issues. Use `gh` in the target repository. Use temporary UTF-8 body files with `--body-file` for multiline content; check each command succeeds before a dependent write. Validate a fetched map body before replacing it, and read the result back after an update.
+
+## Ticket identity and migration
+
+| Work | Representation | Reporting |
+|---|---|---|
+| Decision or exploration | `wayfinder:research`, `wayfinder:prototype`, or `wayfinder:grilling` | Wayfinder planning states |
+| Work required before a decision | `wayfinder:task` and `Purpose: prerequisite` in the issue body | Wayfinder planning states |
+| Delivery of an agreed change | `implementation` label | Raw implementation triage label and native open/closed state |
+
+The purpose field confirms the upstream meaning of `wayfinder:task`; the old patch also used that label for implementation. Add the field to new prerequisites and confirm it for legacy prerequisites after reviewing intent. Planning issues carry no implementation triage labels.
+
+Keep issue numbers, history, parent relationships, and links. For confirmed implementation work replace the old `wayfinder:task` label with `implementation`. Do not automatically reclassify an issue from label, formatting, or parent alone. Missing/unsupported or conflicting type markers, a prerequisite carrying implementation triage labels, and unconfirmed legacy tasks are `REVIEW`. Unavailable classification data is `UNKNOWN`. Both make the audit incomplete (exit 1); `--no-resolved` never hides ambiguous legacy issues, including closed ones.
+
 ## Wayfinding operations
 
-Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
+- **Map**: an issue labelled `wayfinder:map`; its body holds the Wayfinder index.
+- **Children**: use native sub-issues. Use the installed CLI's supported sub-issue command, or the GitHub API `POST repos/<owner>/<repo>/issues/<map>/sub_issues` with the child's database ID. If unavailable, record explicit parent/child links and inspect manually; unavailable API data is not an empty map.
+- **Blocking**: native issue dependencies. Add with `POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by`, using the blocker's database ID as `issue_id`. Fetch the complete blocker list; an issue is unblocked when all blockers are closed. Missing dependency data is `UNKNOWN`.
+- **Parked**: `wayfinder:parked` plus a comment naming the external trigger. Remove the label manually when met.
+- **Frontier**: open, unblocked, unassigned, non-parked planning children, including confirmed prerequisites; first in map order wins.
+- **Claim**: `gh issue edit <n> --add-assignee @me` before work.
+- **Resolve**: post a resolution comment, close the issue, then append a context pointer by title to the map. Native open/closed state carries completion.
 
-- **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
-- **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
-- **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). GitHub reports `issue_dependencies_summary.blocked_by` (open blockers only, the live gate). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
-- **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
-- **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
-- **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+## Implementation operations
+
+For issues published by `to-tickets`, add `implementation` immediately; its upstream template does not supply this patch's marker. Keep the project's triage labels from `docs/agents/triage-labels.md`. The audit displays raw triage labels and native closed state in `TRIAGE`, not planning frontier states. `--no-resolved` hides closed implementation issues and implementations labelled `wontfix`.
+
+## Implementation follow-up
+
+A closed `grilling`/`prototype` issue records a decision. Only after a human deliberately checks implementation, post a separate comment on that decision:
+
+- `Task: #NN` or `Task: <owner>/<repo>#NN` links the implementation issue.
+- `Task: not needed - <reason>` records why no implementation is required.
+- `Task: done (no ticket) - <file or commit evidence>` identifies existing implementation without a separate issue.
+
+Keep these comment names and targets unchanged during migration. Absence is `NO-TASK`, not proof that implementation is missing. Retain resolution history; append follow-up instead of replacing the resolution. Throwaway prototype code does not prove production completion.
+<!-- matt-pocock-skills-patch:tracker:end -->

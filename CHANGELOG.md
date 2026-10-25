@@ -5,6 +5,8 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 ## [Unreleased]
 
 ### Changed
+- `matt-pocock-skills-patch`: separate managed tracker and policy sections from project settings, leave identical content unchanged on re-application, require reconciliation of legacy content and local conflicts, and identify the original skill repository as the source of shared changes. Treat reviewer defaults as unverified project preferences and reserve assessed recommendations for `which-model`.
+- Repository tracker documentation: adopt prerequisite and implementation classification, parked planning states, explicit follow-up, and incomplete-audit rules while preserving repository-specific conventions. Shorten the root skill index and clarify package-check write limitations.
 - `worktree-setup`: verify checkout identity, preflight required manifest entries and write boundaries, preserve conflicting paths, require successful builds and regular markers, and make gap discovery NUL-safe with an explicit `--all` mode.
 - `coolify-server-update`: distinguish empty probes from failed inspection, preserve known reboot requirements, and gate recovery on evidence, explicit action/data-loss approval, and verified outcomes; reports retain pending and unknown states.
 - Repository language policy: use German for GitHub issue prose, Wayfinder decisions, glossary definitions, and ADRs; retain English identifiers, implementation, tooling documentation, and distributable skill content.
