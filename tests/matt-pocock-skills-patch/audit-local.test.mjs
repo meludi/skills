@@ -91,3 +91,31 @@ test('duplicate identities and conflicting fields cannot hide a legacy ticket', 
   assert.match(r.stdout, /REVIEW.*issue note/);
   assert.doesNotMatch(r.stdout, /FRONTIER/);
 });
+
+test('every documented Task: form is recognized as a deliberate follow-up', (t) => {
+  const r = run(t, {
+    '01-same-effort.md': 'Type: prototype\nStatus: resolved\nTask: issues/02\n',
+    '02-cross-effort.md': 'Type: grilling\nStatus: resolved\nTask: other-effort#7\n',
+    '05-snake-case-effort.md': 'Type: grilling\nStatus: resolved\nTask: other_effort#9\n',
+    '03-not-needed.md': 'Type: prototype\nStatus: resolved\nTask: not needed - documentation decision\n',
+    '04-done-no-ticket.md': 'Type: grilling\nStatus: resolved\nTask: done (no ticket) - abc1234\n',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /NO-TASK/);
+});
+
+test('a blank Task: followed by an unrelated paragraph is not a follow-up', (t) => {
+  const r = run(t, {
+    '01-blank.md': 'Type: grilling\nStatus: resolved\nTask:\n\nUnrelated discussion, no implementation check.\n',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /NO-TASK.*issue 01.*no Task: field set yet/);
+});
+
+test('same-line text that matches no documented form is flagged, not silently accepted', (t) => {
+  const r = run(t, {
+    '01-garbage.md': 'Type: grilling\nStatus: resolved\nTask: whatever I feel like\n',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /NO-TASK.*issue 01.*Task: value 'whatever I feel like' doesn't match a supported form/);
+});

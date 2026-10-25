@@ -24,6 +24,14 @@ ACRONYMS = {
 
 NEEDS_TASK_FIELD_TYPES = {"grilling", "prototype"}
 
+# Documented `Task:` forms (references/issue-tracker.md, "Implementation
+# follow-up"): a same-ticket implementation link, a cross-effort link, or
+# one of the two no-ticket resolutions. Anything else is a malformed marker,
+# not a deliberate follow-up check.
+TASK_FORM_RE = re.compile(
+    r"^(?:issues/\d+|[A-Za-z0-9][A-Za-z0-9_-]*#\d+|not needed - .+|done \(no ticket\) - .+)$"
+)
+
 PLANNING_TYPES = {"research", "prototype", "grilling", "task"}
 IMPLEMENTATION_TYPE = "implementation"
 TRIAGE_STATUSES = {"needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "wontfix"}
@@ -74,7 +82,12 @@ def parse_ticket(path: Path) -> dict:
     status_raw = _extract_field(text, "Status")
     type_raw = _extract_field(text, "Type")
     blocked_match = re.search(r"^Blocked by:\s*(.+)$", text, re.MULTILINE)
-    task_match = re.search(r"^Task:\s*(.+)$", text, re.MULTILINE)
+    # `Task:` and its value must share one line - a blank marker followed by
+    # an unrelated paragraph (or another field) must never read as a value.
+    task_match = re.search(r"^Task:[ \t]*(.*)$", text, re.MULTILINE)
+    task_value = task_match.group(1).strip() if task_match else None
+    if task_value == "":
+        task_value = None
     m = re.match(r"(\d+)-(.+)\.md$", path.name)
     number, slug = (m.group(1), m.group(2)) if m else (path.stem, path.stem)
     blocked_by = []
@@ -93,7 +106,8 @@ def parse_ticket(path: Path) -> dict:
             for field in ("Type", "Purpose", "Status")
         ),
         "blocked_by": blocked_by,
-        "task_field": task_match.group(1).strip() if task_match else None,
+        "task_field": task_value,
+        "task_field_valid": task_value is None or bool(TASK_FORM_RE.match(task_value)),
     }
 
 
@@ -107,9 +121,11 @@ def report_effort(
     if hide_resolved:
         implementations = [t for t in implementations if t["status"].lower() not in {"resolved", "wontfix"}]
     unresolved = [t for t in planning.values() if t["status"] != "resolved"]
-    follow_up = [t for t in planning.values() if t["status"] == "resolved"
-                 and t["type"] in NEEDS_TASK_FIELD_TYPES and t["task_field"] is None]
-    if not unresolved and not follow_up and not implementations and not review:
+    needs_follow_up = [t for t in planning.values() if t["status"] == "resolved"
+                        and t["type"] in NEEDS_TASK_FIELD_TYPES]
+    follow_up = [t for t in needs_follow_up if t["task_field"] is None]
+    malformed = [t for t in needs_follow_up if t["task_field"] is not None and not t["task_field_valid"]]
+    if not unresolved and not follow_up and not malformed and not implementations and not review:
         return True
     print(f"\n== {effort_name} ==")
     complete = not review
@@ -141,6 +157,8 @@ def report_effort(
         print(line)
     for t in sorted(follow_up, key=ticket_order):
         print(f"[NO-TASK ] issue {t['number']:<4} - {t['name']} ({t['type']}) - resolved decision, no Task: field set yet")
+    for t in sorted(malformed, key=ticket_order):
+        print(f"[NO-TASK ] issue {t['number']:<4} - {t['name']} ({t['type']}) - resolved decision, Task: value {t['task_field']!r} doesn't match a supported form")
     for t in sorted(implementations, key=ticket_order):
         print(f"[TRIAGE  ] issue {t['number']:<4} - {t['name']} - {t['status_raw'] or '(no Status field found)'}")
     return complete

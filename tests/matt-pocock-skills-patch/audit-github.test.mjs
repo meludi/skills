@@ -106,6 +106,65 @@ test('unavailable comments are unknown, not a missing follow-up', (t) => {
   assert.match(r.stdout, /UNKNOWN.*Follow-up for issue #10/);
   assert.doesNotMatch(r.stdout, /NO-TASK/);
 });
+
+test('every documented Task: form is recognized as a deliberate follow-up', (t) => {
+  const r = run(t, {
+    'issues/1/sub_issues': [[child(10, 'closed'), child(11, 'closed'), child(12, 'closed'), child(13, 'closed')]],
+    'issues/10': { body: '' },
+    'issues/10/comments': [[{ body: 'Task: #42' }]],
+    'issues/11': { body: '' },
+    'issues/11/comments': [[{ body: 'Task: other-org/other-repo#42' }]],
+    'issues/12': { body: '' },
+    'issues/12/comments': [[{ body: 'Task: not needed - documentation decision' }]],
+    'issues/13': { body: '' },
+    'issues/13/comments': [[{ body: 'Task: done (no ticket) - abc1234' }]],
+  }, ['1']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /NO-TASK/);
+});
+
+test('a Task: marker in the issue body does not satisfy the required separate comment', (t) => {
+  const r = run(t, {
+    'issues/1/sub_issues': [[child(10, 'closed')]],
+    'issues/10': { body: 'Task: #42' },
+    'issues/10/comments': [[{ body: 'Resolution, no follow-up yet' }]],
+  }, ['1']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /NO-TASK.*issue #10.*no Task: comment set yet/);
+});
+
+test('a blank Task: followed by an unrelated paragraph is not a follow-up', (t) => {
+  const r = run(t, {
+    'issues/1/sub_issues': [[child(10, 'closed')]],
+    'issues/10': { body: '' },
+    'issues/10/comments': [[{ body: 'Task:\n\nUnrelated discussion, no implementation check.' }]],
+  }, ['1']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /NO-TASK.*issue #10.*no Task: comment set yet/);
+});
+
+test('same-line comment text that matches no documented form is flagged, not silently accepted', (t) => {
+  const r = run(t, {
+    'issues/1/sub_issues': [[child(10, 'closed')]],
+    'issues/10': { body: '' },
+    'issues/10/comments': [[{ body: 'Task: whatever I feel like' }]],
+  }, ['1']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /NO-TASK.*issue #10.*Task: value 'whatever I feel like' doesn't match a supported form/);
+});
+test('a later Task: comment supersedes an earlier one', (t) => {
+  const r = run(t, {
+    'issues/1/sub_issues': [[child(10, 'closed')]],
+    'issues/10': { body: '' },
+    'issues/10/comments': [[
+      { body: 'Task: not needed - thought it was out of scope' },
+      { body: 'Correction after further review.' },
+      { body: 'Task: #42' },
+    ]],
+  }, ['1']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /NO-TASK/);
+});
 test('incomplete child metadata cannot be silently discarded', (t) => {
   const r = run(t, { 'issues/1/sub_issues': [[{ number: 10, title: 'Missing labels and state' }]] }, ['1']);
   assert.equal(r.status, 1, r.stderr);

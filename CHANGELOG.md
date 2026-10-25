@@ -22,6 +22,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 - `update-packages`: reject failed or malformed package discovery before mutation, retain failed patch commands in the overall exit status, and clarify that verification commands and reports may write files.
 - `matt-pocock-skills-patch`: paginate GitHub maps, children, dependencies, and comments; unavailable or malformed data produces visible unknown results and a nonzero, incomplete audit instead of false empty or actionable results.
 - `update-packages`: reject a missing, malformed, or inconsistent `pnpm audit` report (missing or mistyped severity counters, or a full-audit count narrower than its prod-only counterpart) as a failed audit gate instead of defaulting counters to zero or skipping with no effect on exit status; command exit status is surfaced only alongside invalid evidence, never used to decide validity.
+- `matt-pocock-skills-patch`: restrict `Task:` follow-up markers to a single line and to the documented forms, so a blank marker followed by an unrelated paragraph, or arbitrary same-line text, no longer counts as a deliberate follow-up check; a malformed-but-present value is still reported, distinguishably, as `NO-TASK`. The GitHub audit now requires the marker in a comment, never the issue body.
 
 ### Added
 - Regression tests for worktree removal safety, maintenance logging, package-update CLI failure paths, and GitHub audit completeness. All executable scenarios use temporary fixtures or command stubs.

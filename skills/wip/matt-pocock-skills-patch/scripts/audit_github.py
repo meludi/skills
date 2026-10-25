@@ -34,7 +34,17 @@ def triage_roles() -> dict[str, str]:
                 roles[cells[1]] = cells[2]
     return roles
 
-TASK_COMMENT_RE = re.compile(r"^Task:\s*(.+)$", re.MULTILINE)
+# `Task:` and its value must share one line - a blank marker followed by an
+# unrelated paragraph (or another field) must never read as a value.
+TASK_COMMENT_RE = re.compile(r"^Task:[ \t]*(.*)$", re.MULTILINE)
+
+# Documented `Task:` forms (references/issue-tracker-github.md, "Implementation
+# follow-up"): an issue link in this or another repo, or one of the two
+# no-ticket resolutions. Anything else is a malformed marker, not a
+# deliberate follow-up check.
+TASK_FORM_RE = re.compile(
+    r"^(?:#\d+|[\w.-]+/[\w.-]+#\d+|not needed - .+|done \(no ticket\) - .+)$"
+)
 
 
 class AuditError(Exception):
@@ -160,11 +170,20 @@ def fetch_detail(number: int) -> dict:
     return {**detail, "comments": comments}
 
 
-def has_task_comment(detail: dict) -> bool:
-    text = detail.get("body") or ""
+def find_task_marker(detail: dict) -> str | None:
+    """The most recent same-line `Task:` value from a comment - never the
+    issue body, which predates any deliberate follow-up check. "Most
+    recent" (not first) because the tracker's own convention is to append a
+    correction rather than edit an earlier comment in place - a later
+    comment supersedes an earlier one. Returns None if no comment sets a
+    nonblank value."""
+    value = None
     for c in detail.get("comments", []):
-        text += "\n" + (c.get("body") or "")
-    return bool(TASK_COMMENT_RE.search(text))
+        for m in TASK_COMMENT_RE.finditer(c.get("body") or ""):
+            v = m.group(1).strip()
+            if v:
+                value = v
+    return value
 
 
 def open_blocker_count(number: int) -> int:
@@ -229,10 +248,16 @@ def report_map(map_number: int, hide_resolved: bool) -> bool:
                 complete = False
                 no_task_lines.append(f"[UNKNOWN ] Follow-up for issue #{c['number']} - {c['title']}: {error}")
                 continue
-            if not has_task_comment(detail):
+            value = find_task_marker(detail)
+            if value is None:
                 no_task_lines.append(
                     f"[NO-TASK ] issue #{c['number']} - {c['title']} ({ttype}) "
                     "- resolved decision, no Task: comment set yet"
+                )
+            elif not TASK_FORM_RE.match(value):
+                no_task_lines.append(
+                    f"[NO-TASK ] issue #{c['number']} - {c['title']} ({ttype}) "
+                    f"- resolved decision, Task: value {value!r} doesn't match a supported form"
                 )
 
     if not unresolved_lines and not no_task_lines and not task_children and not review_lines:
