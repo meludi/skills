@@ -306,6 +306,21 @@ function parseLockImporters(text) {
   return importers;
 }
 
+/**
+ * Guards against malformed, truncated or unsupported-format lockfile text
+ * being silently parsed as an empty (no direct dependencies) lockfile.
+ * An actually empty string is accepted as-is: it is the sentinel `diffLockfiles`
+ * uses for a confirmed-absent baseline, never for invalid evidence.
+ */
+export function assertSupportedLockfile(text, label) {
+  if (text === '') return;
+  const version = /^lockfileVersion:\s*['"]?(\d+)/m.exec(text);
+  const major = version && Number(version[1]);
+  if (!major || major < 6) {
+    throw new Error(`${label} is not a supported pnpm lockfile (v6+); verification cannot continue`);
+  }
+}
+
 export function diffLockfiles(baseText, headText) {
   const base = parseLockImporters(baseText);
   const head = parseLockImporters(headText);
@@ -1012,8 +1027,18 @@ class PackageUpdater {
 
   lockfileChanges(base) {
     const baseLock = shell(`git show ${base.sha}:pnpm-lock.yaml`);
+    // A missing baseline is legitimate (the lockfile was only added since
+    // base) and distinct from every other git-show failure (bad sha, I/O
+    // error, ...), which must not be silently treated as "nothing changed".
+    const baseMissing = baseLock.output.includes(`fatal: path 'pnpm-lock.yaml' does not exist in '${base.sha}'`);
+    if (!baseLock.ok && !baseMissing) {
+      throw new Error(`Cannot read pnpm-lock.yaml at ${base.sha}; verification cannot continue.\n${tail(baseLock.output)}`);
+    }
+    const baseText = baseMissing ? '' : baseLock.stdout;
     const headLock = existsSync('pnpm-lock.yaml') ? readFileSync('pnpm-lock.yaml', 'utf8') : '';
-    return diffLockfiles(baseLock.ok ? baseLock.stdout : '', headLock);
+    assertSupportedLockfile(baseText, `Base lockfile at ${base.sha}`);
+    assertSupportedLockfile(headLock, 'Current pnpm-lock.yaml');
+    return diffLockfiles(baseText, headLock);
   }
 
   // Root importer only: installed direct deps and their declared peers.

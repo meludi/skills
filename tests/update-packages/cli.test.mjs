@@ -31,7 +31,10 @@ if(tool==='pnpm') {
 } else if(tool==='git') {
   if(args[0]==='symbolic-ref') output='origin/main';
   else if(args[0]==='merge-base') output='abcdef123';
-  else if(args[0]==='show') output="lockfileVersion: '9.0'\\nimporters:\\n  .: {}\\n";
+  else if(args[0]==='show') {
+    if (s.gitShowStderr) { process.stderr.write(s.gitShowStderr); process.exit(s.gitShowCode ?? 128); }
+    output = s.gitShowOutput ?? "lockfileVersion: '9.0'\\nimporters:\\n  .: {}\\n";
+  }
   else { console.error('Unexpected git command '+args); process.exit(92); }
 } else { console.error('Unexpected tool '+tool); process.exit(93); }
 process.stdout.write(output); process.exit(code);
@@ -96,4 +99,34 @@ test('invalid project metadata stops before discovery', (t) => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /package.json is missing or is not a JSON object/);
   assert.ok(!readdirSync(f.dir).includes('trace'));
+});
+
+test('a confirmed-missing baseline lockfile is treated as everything added, not a failure', (t) => {
+  const f = fixture(t, { gitShowStderr: "fatal: path 'pnpm-lock.yaml' does not exist in 'abcdef123'" });
+  const r = f.run(['--verify']);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(f.report(), /Result/);
+});
+
+test('an unrelated git-show failure stops verification instead of reporting no lockfile changes', (t) => {
+  const f = fixture(t, { gitShowStderr: 'fatal: unable to read tree object' });
+  const r = f.run(['--verify']);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /Cannot read pnpm-lock\.yaml at abcdef123/);
+  assert.ok(!readdirSync(f.dir).includes('reports'));
+});
+
+test('a malformed or unsupported baseline lockfile stops verification', (t) => {
+  const f = fixture(t, { gitShowOutput: 'not a lockfile at all' });
+  const r = f.run(['--verify']);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /Base lockfile at abcdef123 is not a supported pnpm lockfile/);
+});
+
+test('a truncated current lockfile stops verification even with a valid baseline', (t) => {
+  const f = fixture(t);
+  writeFileSync(join(f.dir, 'pnpm-lock.yaml'), 'importers:\n  .: {}\n');
+  const r = f.run(['--verify']);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /Current pnpm-lock\.yaml is not a supported pnpm lockfile/);
 });
