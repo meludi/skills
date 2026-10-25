@@ -14,7 +14,7 @@ Task tiers: `batch` is mechanical editing, `light` is ordinary bounded work, and
 
 ## Verification and refresh
 
-The previous catalog claimed a 2026-10-08 verification date without carrying source evidence for each offering or review comparison. Entries below retain those names, intended roles, and illustrative cost snapshots as **unverified historical data**. This change performs no vendor research. It does not endorse these model names, availability, prices, context sizes, quotas, or comparative claims today. Unverified and removed records are excluded from recommendations.
+The previous catalog claimed a 2026-10-08 verification date without per-offering evidence. A partial source check is documented in [Provider catalog source check](provider-research.md). Verification dates and sources belong to individual records and offerings; this is not a whole-catalog verification claim. Work priorities are repository policy judgments based on the cited task descriptions, not measured quality guarantees. Public product support does not establish entitlement for a particular account; check each offering's access notes. Historical cost snapshots and unsupported work roles remain unverified, and no review eligibility is asserted by this refresh. Unverified and removed records are excluded from recommendations.
 
 A verified model requires official source links and a verification date. Verify each provider offering and its access path separately. A refresh must reconcile model IDs, aliases, roles, offerings, review edges, and every affected recommendation rule together. Removed IDs cannot remain in review edges. Clear unsupported review claims rather than asserting equal capability.
 
@@ -24,7 +24,7 @@ Cost snapshots below came from the old illustrative turn (10k input, 40k cached 
 
 ## Selection data
 
-`priority` maps eligible work tiers to within-provider ordering. `reviews` contains model IDs that this model may review, including itself only when self-review is assessed as suitable. Empty review lists mean no established review eligibility. Provider aliases normalize spelling; unknown providers require clarification.
+`priority` maps eligible work tiers to within-provider ordering. `reviews` contains model IDs that this model may review, including itself only when self-review is assessed as suitable. Empty review lists mean no established review eligibility. Provider aliases normalize spelling; unknown providers require clarification. Internal model IDs identify models; `modelId` on an offering records the exact provider-facing identifier without turning a second route into a distinct model. `accessNotes` record restrictions to confirm before using that route.
 
 <!-- selection-data -->
 ```json
@@ -72,19 +72,26 @@ Cost snapshots below came from the old illustrative turn (10k input, 40k cached 
       "offers": [
         {
           "provider": "openrouter",
-          "verification": "unverified",
+          "verification": "verified",
           "snapshotCostPerTurnUSD": 0.0005,
-          "verifiedOn": null,
-          "sources": []
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://openrouter.ai/inclusionai/ling-3.0-flash"
+          ],
+          "modelId": "inclusionai/ling-3.0-flash",
+          "accessNotes": "Requires configured, funded OpenRouter access; not covered by Claude/ChatGPT subscriptions."
         }
-      ]
+      ],
+      "verificationNotes": "Offering identity has sources, but the retained work-role assignment remains unverified; excluded from recommendations."
     },
     {
       "id": "glm-5.3-flash",
       "name": "GLM 5.3 Flash",
-      "verification": "unverified",
-      "verifiedOn": null,
-      "sources": [],
+      "verification": "verified",
+      "verifiedOn": "2026-10-25",
+      "sources": [
+        "https://openrouter.ai/z-ai/glm-5.3-flash"
+      ],
       "priority": {
         "light": 0,
         "batch": 10
@@ -93,17 +100,25 @@ Cost snapshots below came from the old illustrative turn (10k input, 40k cached 
       "offers": [
         {
           "provider": "openrouter",
-          "verification": "unverified",
+          "verification": "verified",
           "snapshotCostPerTurnUSD": 0.0037,
-          "verifiedOn": null,
-          "sources": []
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://openrouter.ai/z-ai/glm-5.3-flash"
+          ],
+          "modelId": "z-ai/glm-5.3-flash",
+          "accessNotes": "Requires configured, funded OpenRouter access; not covered by Claude/ChatGPT subscriptions."
         },
         {
           "provider": "opencode-go",
-          "verification": "unverified",
+          "verification": "verified",
           "snapshotCostPerTurnUSD": 0.0037,
-          "verifiedOn": null,
-          "sources": []
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://opencode.ai/v2/docs/console/go/"
+          ],
+          "modelId": "glm-5.3-flash",
+          "accessNotes": "Requires active Go access; optional Extra Usage may spend separate credits."
         }
       ]
     },
@@ -120,26 +135,37 @@ Cost snapshots below came from the old illustrative turn (10k input, 40k cached 
       "offers": [
         {
           "provider": "openrouter",
-          "verification": "unverified",
+          "verification": "verified",
           "snapshotCostPerTurnUSD": 0.0056,
-          "verifiedOn": null,
-          "sources": []
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://openrouter.ai/deepseek/deepseek-v4.1-flash"
+          ],
+          "modelId": "deepseek/deepseek-v4.1-flash",
+          "accessNotes": "Requires configured, funded OpenRouter access; not covered by Claude/ChatGPT subscriptions."
         },
         {
           "provider": "opencode-go",
-          "verification": "unverified",
+          "verification": "verified",
           "snapshotCostPerTurnUSD": 0.0056,
-          "verifiedOn": null,
-          "sources": []
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://opencode.ai/v2/docs/console/go/"
+          ],
+          "modelId": "deepseek-v4.1-flash",
+          "accessNotes": "Requires active Go access; optional Extra Usage may spend separate credits. Global regions must be enabled; confirm that setting before use."
         }
-      ]
+      ],
+      "verificationNotes": "Offering identity has sources, but the retained work-role assignment remains unverified; excluded from recommendations."
     },
     {
       "id": "deepseek-v4-pro",
       "name": "DeepSeek V4 Pro",
-      "verification": "unverified",
-      "verifiedOn": null,
-      "sources": [],
+      "verification": "verified",
+      "verifiedOn": "2026-10-25",
+      "sources": [
+        "https://openrouter.ai/deepseek/deepseek-v4-pro"
+      ],
       "priority": {
         "heavy": 0
       },
@@ -147,10 +173,14 @@ Cost snapshots below came from the old illustrative turn (10k input, 40k cached 
       "offers": [
         {
           "provider": "openrouter",
-          "verification": "unverified",
+          "verification": "verified",
           "snapshotCostPerTurnUSD": 0.005,
-          "verifiedOn": null,
-          "sources": []
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://openrouter.ai/deepseek/deepseek-v4-pro"
+          ],
+          "modelId": "deepseek/deepseek-v4-pro",
+          "accessNotes": "Requires configured, funded OpenRouter access; not covered by Claude/ChatGPT subscriptions."
         }
       ]
     },
@@ -167,16 +197,21 @@ Cost snapshots below came from the old illustrative turn (10k input, 40k cached 
       "offers": [
         {
           "provider": "opencode-go",
-          "verification": "unverified",
+          "verification": "verified",
           "snapshotCostPerTurnUSD": 0.0021,
-          "verifiedOn": null,
-          "sources": []
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://opencode.ai/v2/docs/console/go/"
+          ],
+          "modelId": "mimo-v2.6-flash",
+          "accessNotes": "Requires active Go access; optional Extra Usage may spend separate credits."
         }
-      ]
+      ],
+      "verificationNotes": "Offering identity has sources, but the retained work-role assignment remains unverified; excluded from recommendations."
     },
     {
       "id": "step-5-preview",
-      "name": "Step 5 Preview Free",
+      "name": "Step 5 Preview",
       "verification": "unverified",
       "verifiedOn": null,
       "sources": [],
@@ -187,12 +222,17 @@ Cost snapshots below came from the old illustrative turn (10k input, 40k cached 
       "offers": [
         {
           "provider": "opencode-go",
-          "verification": "unverified",
+          "verification": "verified",
           "snapshotCostPerTurnUSD": 0,
-          "verifiedOn": null,
-          "sources": []
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://opencode.ai/v2/docs/console/go/"
+          ],
+          "modelId": "step-5-preview",
+          "accessNotes": "Requires active Go access; optional Extra Usage may spend separate credits."
         }
-      ]
+      ],
+      "verificationNotes": "Current Go documentation lists a paid preview; historical zero-cost data is not current pricing or evidence of work suitability."
     },
     {
       "id": "longcat-2.5-preview",
@@ -212,14 +252,18 @@ Cost snapshots below came from the old illustrative turn (10k input, 40k cached 
           "verifiedOn": null,
           "sources": []
         }
-      ]
+      ],
+      "verificationNotes": "Not found on the opened current Go list. Absence alone does not establish removal; keep unverified."
     },
     {
-      "id": "opus-5.5",
-      "name": "Opus 5.5",
-      "verification": "unverified",
-      "verifiedOn": null,
-      "sources": [],
+      "id": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "verification": "verified",
+      "verifiedOn": "2026-10-25",
+      "sources": [
+        "https://www.anthropic.com/claude/opus",
+        "https://support.claude.com/en/articles/11940350-claude-code-model-configuration"
+      ],
       "priority": {
         "heavy": 0
       },
@@ -227,10 +271,15 @@ Cost snapshots below came from the old illustrative turn (10k input, 40k cached 
       "offers": [
         {
           "provider": "claude",
-          "verification": "unverified",
+          "verification": "verified",
           "snapshotCostPerTurnUSD": 0.088,
-          "verifiedOn": null,
-          "sources": []
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://support.claude.com/en/articles/11940350-claude-code-model-configuration",
+            "https://www.anthropic.com/claude/opus"
+          ],
+          "modelId": "claude-opus-5-5",
+          "accessNotes": "Paid plan and target model availability must be confirmed for the account."
         }
       ]
     },
@@ -253,14 +302,18 @@ Cost snapshots below came from the old illustrative turn (10k input, 40k cached 
           "verifiedOn": null,
           "sources": []
         }
-      ]
+      ],
+      "verificationNotes": "Historical internal shorthand retained without silently identifying it as Sonnet 5.5. Older versions are not part of this refreshed default policy."
     },
     {
       "id": "gpt-6-astra",
       "name": "GPT-6 Astra",
-      "verification": "unverified",
-      "verifiedOn": null,
-      "sources": [],
+      "verification": "verified",
+      "verifiedOn": "2026-10-25",
+      "sources": [
+        "https://developers.openai.com/api/docs/models/gpt-6-astra",
+        "https://learn.chatgpt.com/docs/models"
+      ],
       "priority": {
         "heavy": 0
       },
@@ -268,19 +321,26 @@ Cost snapshots below came from the old illustrative turn (10k input, 40k cached 
       "offers": [
         {
           "provider": "chatgpt",
-          "verification": "unverified",
+          "verification": "verified",
           "snapshotCostPerTurnUSD": 0.24,
-          "verifiedOn": null,
-          "sources": []
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://learn.chatgpt.com/docs/models"
+          ],
+          "modelId": "gpt-6-astra",
+          "accessNotes": "Work/Codex availability depends on plan, client, rollout, and workspace policy; separate from API billing."
         }
       ]
     },
     {
       "id": "gpt-6-luna",
       "name": "GPT-6 Luna",
-      "verification": "unverified",
-      "verifiedOn": null,
-      "sources": [],
+      "verification": "verified",
+      "verifiedOn": "2026-10-25",
+      "sources": [
+        "https://developers.openai.com/api/docs/models/gpt-6-luna",
+        "https://learn.chatgpt.com/docs/models"
+      ],
       "priority": {
         "light": 0,
         "batch": 0
@@ -289,10 +349,94 @@ Cost snapshots below came from the old illustrative turn (10k input, 40k cached 
       "offers": [
         {
           "provider": "chatgpt",
-          "verification": "unverified",
+          "verification": "verified",
           "snapshotCostPerTurnUSD": 0.006,
-          "verifiedOn": null,
-          "sources": []
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://learn.chatgpt.com/docs/models"
+          ],
+          "modelId": "gpt-6-luna",
+          "accessNotes": "Work/Codex availability depends on plan, client, rollout, and workspace policy; separate from API billing."
+        }
+      ]
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "name": "Claude Sonnet 5.5",
+      "verification": "verified",
+      "verifiedOn": "2026-10-25",
+      "sources": [
+        "https://www.anthropic.com/claude-sonnet-5-5",
+        "https://support.claude.com/en/articles/11940350-claude-code-model-configuration"
+      ],
+      "priority": {
+        "light": 0,
+        "batch": 10
+      },
+      "reviews": [],
+      "offers": [
+        {
+          "provider": "claude",
+          "modelId": "claude-sonnet-5-5",
+          "verification": "verified",
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://support.claude.com/en/articles/11940350-claude-code-model-configuration"
+          ],
+          "accessNotes": "Public product support verified; confirm exact model access in the account/client before use."
+        }
+      ]
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "verification": "verified",
+      "verifiedOn": "2026-10-25",
+      "sources": [
+        "https://www.anthropic.com/claude-haiku-5-5",
+        "https://support.claude.com/en/articles/11940350-claude-code-model-configuration"
+      ],
+      "priority": {
+        "batch": 0
+      },
+      "reviews": [],
+      "offers": [
+        {
+          "provider": "claude",
+          "modelId": "claude-haiku-5-5",
+          "verification": "verified",
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://support.claude.com/en/articles/11940350-claude-code-model-configuration"
+          ],
+          "accessNotes": "Public product support verified; confirm exact model access in the account/client before use."
+        }
+      ]
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "name": "GPT-6.1 Sol",
+      "verification": "verified",
+      "verifiedOn": "2026-10-25",
+      "sources": [
+        "https://developers.openai.com/api/docs/models/gpt-6.1-sol",
+        "https://learn.chatgpt.com/docs/models"
+      ],
+      "priority": {
+        "heavy": 10,
+        "light": 10
+      },
+      "reviews": [],
+      "offers": [
+        {
+          "provider": "chatgpt",
+          "modelId": "gpt-6.1-sol",
+          "verification": "verified",
+          "verifiedOn": "2026-10-25",
+          "sources": [
+            "https://learn.chatgpt.com/docs/models"
+          ],
+          "accessNotes": "Public product support verified; confirm exact model access in the account/client before use."
         }
       ]
     }

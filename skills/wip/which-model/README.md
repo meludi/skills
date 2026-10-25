@@ -25,7 +25,7 @@ Keep `*/which-model/state/` ignored if an installation tracks its skill director
 
 Python 3 runs `scripts/select.py` after the agent classifies the task. It reads the JSON selection data inside the catalog, applies the profile and exclusive filter, and returns JSON without network calls or state writes. `--tier heavy` selects work; `--review <catalog-model-id>` selects a reviewer. `--catalog` and `--state` can point to explicit files. Exit 2 requests clarification or data repair; a valid empty eligible set returns `no-match` with no recommendation.
 
-Unverified or removed catalog entries cannot produce recommendations. The preserved historical catalog needs a separately scoped vendor verification before its offerings can be recommended. A refresh includes routing and review rules as well as names and prices; source evidence and dates belong to the records actually checked.
+Unverified or removed catalog entries cannot produce recommendations. The [source check](references/provider-research.md) supports a partial refresh of work offerings; unsupported historical roles and review relationships remain unavailable. Public offering verification does not establish account-specific model entitlement. A refresh includes routing and review rules as well as names and prices; source evidence and dates belong to the records actually checked.
 
 ## Install and update
 

@@ -5,6 +5,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 ## [Unreleased]
 
 ### Changed
+- `which-model`: apply a sourced partial work-catalog refresh for current Claude models and GPT-6.1 Sol, with record-level verification and provider-specific identifiers. Unsupported historical work roles and review relationships remain unavailable.
 - `matt-pocock-skills-patch`: distinguish confirmed Wayfinder prerequisites from implementation triage; report ambiguous legacy classifications for in-place review without changing ticket identities or links.
 - `which-model`: centralize routing in the catalog, enforce exclusive provider filters through a local selector, and separate ordered defaults, on-request providers, and confirmed access. Historical unsupported catalog claims are unverified until sourced research establishes them.
 

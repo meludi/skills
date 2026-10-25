@@ -125,8 +125,14 @@ test('invalid refresh references or unsupported verification are rejected', (t) 
   assert.equal(run(t, { data: withoutSource }).status, 2);
 });
 
-test('historical bundled catalog is valid but cannot silently recommend unverified offerings', (t) => {
+test('sourced catalog recommends verified work models and keeps unproven review unavailable', (t) => {
   const r = run(t, { actual: true });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.result.status, 'no-match');
+  assert.equal(r.result.primary.model, 'claude-sonnet-5-5');
+  assert.equal(r.result.fallback.model, 'gpt-6-luna');
+  const heavy = run(t, { actual: true, args: ['--provider', 'chatgpt', '--tier', 'heavy'] });
+  assert.equal(heavy.result.primary.model, 'gpt-6-astra');
+  assert.equal(heavy.result.fallback.model, 'gpt-6.1-sol');
+  const review = run(t, { actual: true, args: ['--review', 'gpt-6.1-sol'] });
+  assert.equal(review.result.status, 'no-match');
 });
