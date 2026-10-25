@@ -9,6 +9,7 @@ import {
   diffLockfiles,
   evaluateAudit,
   evaluatePeers,
+  evaluateOverrides,
   exitCode,
   findPeerBlockers,
   parseJsonOutput,
@@ -501,4 +502,46 @@ test('toInvocation runs binaries through pnpm exec but leaves package-manager co
     'npx sort-package-json --check package.json',
   );
   assert.equal(toInvocation('node scripts/check.mjs a.ts'), 'node scripts/check.mjs a.ts');
+});
+
+const BOUNDED = { 'lodash@<=4.17.23': '>=4.18.0 <5.0.0' };
+
+test('evaluateOverrides fails on pnpm 11+ when overrides sit in package.json, where they are ignored', () => {
+  assert.deepEqual(evaluateOverrides({ packageJson: BOUNDED, workspace: {}, pnpmMajor: 11 }).gate, {
+    status: 'failed',
+    detail:
+      '1 override(s) in package.json are ignored by pnpm 11+, move them to pnpm-workspace.yaml; 1 override(s) bounded',
+  });
+  assert.deepEqual(evaluateOverrides({ packageJson: BOUNDED, workspace: {}, pnpmMajor: 10 }).gate, {
+    status: 'passed',
+    detail: '1 override(s) bounded',
+  });
+  assert.deepEqual(evaluateOverrides({ packageJson: {}, workspace: BOUNDED, pnpmMajor: 11 }).gate, {
+    status: 'passed',
+    detail: '1 override(s) bounded',
+  });
+});
+
+test('evaluateOverrides fails on unbounded overrides and skips without any', () => {
+  const result = evaluateOverrides({
+    packageJson: {},
+    workspace: { 'tmp@<=0.2.3': '>=0.2.4' },
+    pnpmMajor: 11,
+  });
+  assert.deepEqual(result.gate, { status: 'failed', detail: '1 of 1 unbounded' });
+  assert.equal(result.findings.length, 1);
+  assert.deepEqual(evaluateOverrides({ packageJson: {}, workspace: {}, pnpmMajor: 11 }).gate, {
+    status: 'skipped',
+    reason: 'no overrides',
+  });
+});
+
+test('evaluateOverrides checks both files when the pnpm version is unknown', () => {
+  assert.deepEqual(
+    evaluateOverrides({ packageJson: BOUNDED, workspace: {}, pnpmMajor: null }).gate,
+    {
+      status: 'passed',
+      detail: '1 override(s) bounded; pnpm version unknown, override location not checked',
+    },
+  );
 });

@@ -193,6 +193,33 @@ export function checkOverrideBounds(overrides) {
   return findings;
 }
 
+/**
+ * Override-bounds gate over both places overrides can live. Since pnpm 11
+ * the `pnpm` field of package.json is ignored, so overrides there protect
+ * nothing - that fails the gate even when every value is bounded.
+ */
+export function evaluateOverrides({ packageJson, workspace, pnpmMajor }) {
+  const overrides = { ...packageJson, ...workspace };
+  const count = Object.keys(overrides).length;
+  const findings = checkOverrideBounds(overrides);
+  if (!count) return { gate: skipped('no overrides'), findings };
+
+  const ignored = Object.keys(packageJson).length;
+  const problems = [];
+  if (pnpmMajor >= 11 && ignored) {
+    problems.push(
+      `${ignored} override(s) in package.json are ignored by pnpm 11+, move them to pnpm-workspace.yaml`,
+    );
+  }
+  if (findings.length) problems.push(`${findings.length} of ${count} unbounded`);
+  if (problems.length) {
+    if (!findings.length) problems.push(`${count} override(s) bounded`);
+    return { gate: failed(problems.join('; ')), findings };
+  }
+  const unknown = pnpmMajor === null ? '; pnpm version unknown, override location not checked' : '';
+  return { gate: passed(`${count} override(s) bounded${unknown}`), findings };
+}
+
 // Lowest major a range allows; undefined when an alternative has no lower bound.
 function lowestMajor(range) {
   const alternatives = parseRangeSet(range);
@@ -891,15 +918,14 @@ class PackageUpdater {
   }
 
   overrideGate() {
-    const overrides = { ...(this.packageJson.pnpm?.overrides || {}), ...readWorkspaceOverrides() };
-    const findings = checkOverrideBounds(overrides);
-    const count = Object.keys(overrides).length;
-    const gate = !count
-      ? { name: 'override-bounds', ...skipped('no overrides') }
-      : findings.length
-        ? { name: 'override-bounds', ...failed(`${findings.length} of ${count} unbounded`) }
-        : { name: 'override-bounds', ...passed(`${count} override(s) bounded`) };
-    return { gate, findings };
+    const version = shell('pnpm --version');
+    const major = version.ok ? Number(/^(\d+)\./.exec(version.stdout.trim())?.[1]) : NaN;
+    const { gate, findings } = evaluateOverrides({
+      packageJson: this.packageJson.pnpm?.overrides || {},
+      workspace: readWorkspaceOverrides(),
+      pnpmMajor: Number.isNaN(major) ? null : major,
+    });
+    return { gate: { name: 'override-bounds', ...gate }, findings };
   }
 
   typesNodeGate() {

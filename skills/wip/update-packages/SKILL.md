@@ -46,7 +46,7 @@ run is `skipped`, never `passed` - don't describe a skipped gate as verified.
 | `typecheck`, `lint`, `test`, `build` | the command exits non-zero |
 | `pre-commit` | a lint-staged command fails, run read-only (`--fix`/`--write` removed, `prettier --check`) on one tracked file per glob. Never stages. A tool that writes without such a flag still writes - check `git status` afterwards |
 | `audit` | high/critical vulnerabilities in **production** dependencies (dev counts are reported only) |
-| `override-bounds` | an override has no upper bound (see Step 5) |
+| `override-bounds` | an override has no upper bound (see Step 5), or - on pnpm 11+ - overrides still sit in `package.json`, where pnpm ignores them (see Step 1) |
 | `types-node` | the `@types/node` major is above the lowest major allowed by `engines.node` |
 
 Commands are auto-detected from `package.json` scripts (`lint:tsc`/
