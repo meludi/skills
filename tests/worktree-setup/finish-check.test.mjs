@@ -117,3 +117,24 @@ test('rebased copies with no missing commits still report safe', (t) => {
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.match(result.stdout, /rebased copies/);
 });
+
+test('a stash entry from the branch is a reminder, not a loss', (t) => {
+  const f = fixture(t);
+  writeFileSync(join(f.work, 'extra'), 'unique');
+  execFileSync(realGit, ['-C', f.work, 'add', 'extra'], { env: f.env });
+  execFileSync(realGit, ['-C', f.work, 'stash'], { env: f.env });
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, /\[note\].*Stash: 1 entry from topic/);
+});
+
+test('a failed stash enumeration is unknown but never blocks an otherwise-safe report', (t) => {
+  const f = fixture(t);
+  const bin = join(f.dir, 'bin'); mkdirSync(bin);
+  writeFileSync(join(bin, 'git'), `#!${process.execPath}\nconst {spawnSync} = require('node:child_process');\nconst args = process.argv.slice(2);\nif(args[0] === 'stash' && args[1] === 'list') { console.error('stash list failed'); process.exit(11); }\nconst r=spawnSync(${JSON.stringify(realGit)},args,{stdio:'inherit'}); process.exit(r.status ?? 1);\n`, { mode: 0o755 });
+  const result = f.run({ PATH: `${bin}:${process.env.PATH}` });
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, /Result: safe to remove/);
+  assert.match(result.stdout, /\[UNKNOWN\].*Stash:.*reminder visibility only, removal safety is unaffected/);
+  assert.doesNotMatch(result.stderr, /UNKNOWN/);
+});

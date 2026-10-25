@@ -155,12 +155,23 @@ if [ "$untracked_lost" = 0 ]; then
     echo "[ok]      Untracked: no ignored paths found"
 fi
 
-stashes=$(git stash list --format='%gs' |
-    grep -cE "^(WIP on|On) $branch: " || true)
-if [ "$stashes" = 0 ]; then
-    echo "[ok]      Stash: nothing stashed from $branch"
+# Capture git stash list's own exit status directly, same reason as the
+# cherry/ls-files captures above: piping straight into grep -c would hide a
+# producer failure behind grep's unrelated "0 matches" exit code. Unlike
+# those two, a failed enumeration here costs no removal safety - the stash
+# is never touched by removal, only a reminder might be missed - so this
+# reports [UNKNOWN] and continues instead of aborting the report.
+stash_out=$(mktemp "${TMPDIR:-/tmp}/worktree-check.XXXXXX")
+trap 'rm -f "$cherry_out" "${ignored_paths:-}" "${stash_out:-}"' EXIT
+if ! git stash list --format='%gs' >"$stash_out"; then
+    echo "[UNKNOWN] Stash: cannot determine stash entries from $branch; reminder visibility only, removal safety is unaffected."
 else
-    echo "[note]    Stash: $(count "$stashes" entry entries) from $branch - kept after removal, but check whether still needed"
+    stashes=$(grep -cE "^(WIP on|On) $branch: " "$stash_out" || true)
+    if [ "$stashes" = 0 ]; then
+        echo "[ok]      Stash: nothing stashed from $branch"
+    else
+        echo "[note]    Stash: $(count "$stashes" entry entries) from $branch - kept after removal, but check whether still needed"
+    fi
 fi
 
 echo
