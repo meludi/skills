@@ -38,7 +38,7 @@ exactly the way this skill writes it.
     available results together with those gaps; unknown dependencies never mean
     a ticket is startable. Missing APIs require manual inspection, not an empty
     result. A complete audit exits 0.
-  - Both scripts report the same three categories (see their own docstrings
+  - Both scripts report the planning, implementation, follow-up, and classification-review categories (see their own docstrings
     for the exact shape, not a full ticket list). Re-link every reported
     ticket to its real title and identity rather than pasting the script's
     raw output: local flavor — `issue 03 (grilling) — claimed — Real Title
@@ -52,7 +52,7 @@ exactly the way this skill writes it.
     work, not a signal to compress it. Any "blocked by" reference gets the
     same treatment — `blocked by issue 02` / `blocked by issue #17`, never a
     bare number (type and path are optional there, the number is not).
-    `Type: task` tickets / `wayfinder:task`-labelled issues (labeled
+    `Type: implementation` tickets / `implementation`-labelled issues (labeled
     `TRIAGE` in the script's output) are **not** wayfinder decisions — never
     relabel them FRONTIER/CLAIMED/BLOCKED/PARKED. Present their status
     exactly as the script prints it (the project's own raw triage label,
@@ -66,11 +66,10 @@ exactly the way this skill writes it.
     (local: raw `Status: resolved`/`wontfix`; GitHub: closed, or labelled
     `wontfix`) from the report once they're no longer interesting on repeat
     runs — local flavor marks "done" by overwriting the ticket's `Status:`
-    line in place (see `references/issue-tracker.md`, "Status vocabulary -
-    task tickets", for why moving/archiving the file instead was tried and
+    line in place (see `references/issue-tracker.md`, "Implementation operations", for why moving/archiving the file instead was tried and
     rejected); GitHub flavor needs no such borrowed vocabulary, since its
-    native closed state already means "done". The flag has no effect on the
-    other two categories.
+    native closed state already means "done". The flag does not hide planning, follow-up, or classification-review results.
+  - Confirmed prerequisites (`Type: task` / `wayfinder:task` plus `Purpose: prerequisite`) remain planning work. Unconfirmed legacy or conflicting markers appear as `REVIEW`; inspect intent and reclassify in place using the tracker reference. Both `REVIEW` and `UNKNOWN` make the audit incomplete.
 - `/matt-pocock-skills-patch help` — read-only, no side effects. Print this list
   of modes with a one-line summary of what each does, and point to this skill's
   own `README.md` for the full detail (what gets written where, prerequisites,

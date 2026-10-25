@@ -8,10 +8,14 @@ import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../../skills/wip/matt-pocock-skills-patch/scripts/audit_github.py', import.meta.url));
 const child = (number, state = 'open') => ({ number, state, title: `Decision ${number}`, labels: [{ name: 'wayfinder:grilling' }], assignees: [] });
-function run(t, responses, args = []) {
+function run(t, responses, args = [], triageMapping = null) {
   const dir = mkdtempSync(join(tmpdir(), 'github-audit-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const bin = join(dir, 'bin'); mkdirSync(bin);
+  if (triageMapping) {
+    mkdirSync(join(dir, 'docs/agents'), { recursive: true });
+    writeFileSync(join(dir, 'docs/agents/triage-labels.md'), triageMapping);
+  }
   writeFileSync(join(dir, 'responses.json'), JSON.stringify(responses));
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const fs = require('node:fs');
@@ -113,4 +117,87 @@ test('a successful empty child list is complete', (t) => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Audit complete/);
   assert.doesNotMatch(r.stdout, /UNKNOWN/);
+});
+
+const typed = (number, labels, state = 'open') => ({ ...child(number, state), labels: labels.map(name => ({ name })) });
+
+test('confirmed prerequisite stays in the frontier and blocks dependent decisions', (t) => {
+  const r = run(t, {
+    'issues/1/sub_issues': [[typed(10, ['wayfinder:task']), child(11)]],
+    'issues/10': { body: 'Purpose: prerequisite' },
+    'issues/10/dependencies/blocked_by': [[]],
+    'issues/11/dependencies/blocked_by': [[{ state: 'open' }]],
+  }, ['1']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /FRONTIER.*issue #10.*\(task\)/);
+  assert.match(r.stdout, /BLOCKED.*issue #11/);
+  assert.doesNotMatch(r.stdout, /TRIAGE|REVIEW/);
+});
+
+test('closed legacy tasks and unknown types require review even with no-resolved', (t) => {
+  const r = run(t, {
+    'issues/1/sub_issues': [[typed(10, ['wayfinder:task'], 'closed'), typed(11, []), typed(12, ['implementation', 'wayfinder:task'])]],
+    'issues/10': { body: 'Former implementation task' },
+  }, ['1', '--no-resolved']);
+  assert.equal(r.status, 1, r.stderr);
+  for (const id of [10, 11, 12]) assert.match(r.stdout, new RegExp(`REVIEW.*issue #${id}`));
+  assert.doesNotMatch(r.stdout, /FRONTIER|TRIAGE/);
+});
+
+test('classification API failures are unknown rather than silently dropping prerequisites', (t) => {
+  const r = run(t, {
+    'issues/1/sub_issues': [[typed(10, ['wayfinder:task'])]],
+    'issues/10': { error: 'permission denied' },
+  }, ['1']);
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stdout, /UNKNOWN.*Classification.*issue #10/);
+});
+
+test('implementation labels use raw triage status and native completion', (t) => {
+  const r = run(t, {
+    'issues/1/sub_issues': [[typed(10, ['implementation', 'priority-high', 'ready-for-agent']), typed(11, ['implementation'], 'closed')]],
+  }, ['1', '--no-resolved']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /TRIAGE.*issue #10.*ready-for-agent/);
+  assert.doesNotMatch(r.stdout, /issue #11|priority-high|FRONTIER/);
+});
+
+test('prerequisite parked, claimed, and closed states remain planning states', (t) => {
+  const claimed = typed(11, ['wayfinder:task']); claimed.assignees = [{ login: 'owner' }];
+  const r = run(t, {
+    'issues/1/sub_issues': [[typed(10, ['wayfinder:task', 'wayfinder:parked']), claimed, typed(12, ['wayfinder:task'], 'closed')]],
+    'issues/10': { body: 'Purpose: prerequisite' },
+    'issues/11': { body: 'Purpose: prerequisite' },
+    'issues/12': { body: 'Purpose: prerequisite' },
+  }, ['1']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /PARKED.*issue #10/);
+  assert.match(r.stdout, /CLAIMED.*issue #11/);
+  assert.doesNotMatch(r.stdout, /NO-TASK|issue #12/);
+});
+
+test('a prerequisite with implementation triage is a classification conflict', (t) => {
+  const r = run(t, { 'issues/1/sub_issues': [[typed(10, ['wayfinder:task', 'ready-for-agent'])]] }, ['1']);
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stdout, /REVIEW.*issue #10/);
+  assert.doesNotMatch(r.stdout, /FRONTIER/);
+});
+
+test('renamed triage labels are preserved and detected as conflicts on prerequisites', (t) => {
+  const r = run(t, {
+    'issues/1/sub_issues': [[typed(10, ['implementation', 'agent-ready']), typed(11, ['implementation', 'declined']), typed(12, ['wayfinder:task', 'agent-ready'])]],
+  }, ['1', '--no-resolved'], '| `ready-for-agent` | `agent-ready` | ready |\n| `wontfix` | `declined` | closed |');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /TRIAGE.*issue #10.*agent-ready/);
+  assert.match(r.stdout, /REVIEW.*issue #12/);
+  assert.doesNotMatch(r.stdout, /issue #11|FRONTIER/);
+});
+
+test('contradictory prerequisite purpose fields require review', (t) => {
+  const r = run(t, {
+    'issues/1/sub_issues': [[typed(10, ['wayfinder:task'])]],
+    'issues/10': { body: 'Purpose: prerequisite\nPurpose: implementation' },
+  }, ['1']);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /REVIEW.*issue #10/);
 });

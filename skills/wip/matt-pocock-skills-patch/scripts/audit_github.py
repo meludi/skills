@@ -1,49 +1,11 @@
 #!/usr/bin/env python3
-"""List unresolved wayfinder work across GitHub issues (the `wayfinder:map` flavor).
+"""Audit GitHub Wayfinder planning work, implementation triage, and follow-up.
 
-GitHub counterpart to `audit.py` (local-markdown flavor). Reports the same
-three categories, since a closed decision issue only means "the decision was
-made" - not "it was implemented":
-
-  1. Issues labelled `wayfinder:research`/`wayfinder:prototype`/`wayfinder:grilling`
-     that aren't yet closed (frontier/claimed/blocked/parked), same as before.
-  2. Closed `wayfinder:grilling`/`wayfinder:prototype` issues with no `Task:`
-     comment anywhere in their comment history. Per
-     references/issue-tracker-github.md, that comment is posted manually,
-     only once a human has actually checked whether/where the decision was
-     implemented - never inferred automatically. Its absence is the real
-     signal: this decision hasn't been reviewed for follow-up yet.
-  3. Issues labelled `wayfinder:task`. These are NOT wayfinder decisions -
-     they're created by mattpocock's own `to-tickets` skill, carrying the
-     project's own 5-role triage labels (needs-triage/needs-info/
-     ready-for-agent/ready-for-human/wontfix - see the project's own
-     docs/agents/triage-labels.md for the actual label strings) instead of
-     wayfinder's own decision labels. This script never relabels them
-     FRONTIER/CLAIMED/BLOCKED/PARKED - it shows the raw triage label
-     verbatim, plus open/closed state. Unlike the local-markdown flavor,
-     "done" needs no borrowed status string: GitHub's own closed state
-     already carries it. `--no-resolved` hides closed task issues and ones
-     carrying the `wontfix` label, once they're no longer interesting on
-     repeat runs.
-
-Usage: normally reached via `/matt-pocock-skills-patch audit [map ...]`
-(see that skill's SKILL.md), which runs this script for you when the target
-project's docs/agents/issue-tracker.md is the GitHub flavor. To run it
-directly instead, from the target project's root directory (so `gh` infers
-the right repo from `git remote -v`):
-    python3 <path-to-this-skill>/scripts/audit_github.py [--no-resolved|--nr] [map# ...]
-
-Required map, child, dependency and comment lists are paginated. Unavailable or
-malformed data is UNKNOWN, never an empty map or an unblocked issue. The audit
-keeps other available results and exits 1 if any required data is unknown.
-
-Without arguments, scans every open issue labelled `wayfinder:map`. Passing
-one or more map issue numbers scopes the scan to those maps only.
-
-This script lives only in this skill's repo - it is NOT copied into target
-projects. It shells out to `gh`, so it must run with the target project's
-clone as the current working directory (or anywhere `gh` resolves to the
-right repo).
+Run from the target project root: audit_github.py [--no-resolved|--nr] [map# ...].
+All required collections are paginated; unavailable data is UNKNOWN (exit 1).
+Prerequisites use wayfinder:task plus Purpose: prerequisite in the issue body;
+implementation uses the implementation label. Ambiguous legacy types are
+REVIEW (exit 1), including closed issues even with --no-resolved.
 """
 
 from __future__ import annotations
@@ -52,12 +14,25 @@ import json
 import re
 import subprocess
 import sys
+from pathlib import Path
 
-DECISION_TYPES = {"research", "prototype", "grilling"}
+DECISION_TYPES = {"research", "prototype", "grilling", "task"}
 NEEDS_TASK_FIELD_TYPES = {"grilling", "prototype"}
 TASK_LABEL = "wayfinder:task"
+IMPLEMENTATION_LABEL = "implementation"
 PARKED_LABEL = "wayfinder:parked"
 MAP_LABEL = "wayfinder:map"
+
+
+def triage_roles() -> dict[str, str]:
+    roles = {role: role for role in ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "wontfix")}
+    path = Path("docs/agents/triage-labels.md")
+    if path.is_file():
+        for line in path.read_text().splitlines():
+            cells = [cell.strip().strip("` ") for cell in line.split("|")]
+            if len(cells) > 3 and cells[1] in roles and cells[2]:
+                roles[cells[1]] = cells[2]
+    return roles
 
 TASK_COMMENT_RE = re.compile(r"^Task:\s*(.+)$", re.MULTILINE)
 
@@ -104,10 +79,26 @@ def issue_state(item: dict) -> str:
 
 
 def wayfinder_type(labels: list[str]) -> str | None:
-    for label in labels:
-        if label.startswith("wayfinder:") and label not in (MAP_LABEL, TASK_LABEL, PARKED_LABEL):
-            return label.split(":", 1)[1]
-    return None
+    types = [label.split(":", 1)[1] for label in labels
+             if label.startswith("wayfinder:") and label not in (MAP_LABEL, PARKED_LABEL)]
+    return types[0] if len(types) == 1 and types[0] in DECISION_TYPES else None
+
+
+def child_kind(child: dict) -> str:
+    labels = child["labels"]
+    ttype = wayfinder_type(labels)
+    if IMPLEMENTATION_LABEL in labels:
+        return "review" if any(label.startswith("wayfinder:") for label in labels) else "implementation"
+    if set(labels) & set(triage_roles().values()):
+        return "review"
+    if ttype == "task":
+        detail = gh_json("api", f"repos/{{owner}}/{{repo}}/issues/{child['number']}")
+        if not isinstance(detail, dict) or not isinstance(detail.get("body"), str):
+            raise AuditError("Prerequisite classification body unavailable")
+        purposes = re.findall(r"^\**Purpose:\**[ \t]*(.*?)[ \t]*$", detail["body"], re.MULTILINE)
+        if [purpose.strip("* ") for purpose in purposes] != ["prerequisite"]:
+            return "review"
+    return "planning" if ttype in DECISION_TYPES else "review"
 
 
 def fetch_map_numbers(requested: list[str]) -> list[int]:
@@ -193,14 +184,23 @@ def report_map(map_number: int, hide_resolved: bool) -> bool:
         return True
     complete = True
 
-    decision_children = [c for c in children if wayfinder_type([l for l in c["labels"]]) in DECISION_TYPES]
-    task_children = [c for c in children if TASK_LABEL in c["labels"]]
-
+    decision_children, task_children, review_lines = [], [], []
+    for child in children:
+        try:
+            kind = child_kind(child)
+        except AuditError as error:
+            complete = False
+            review_lines.append(f"[UNKNOWN ] Classification for issue #{child['number']} - {child['title']}: {error}")
+            continue
+        if kind == "planning":
+            decision_children.append(child)
+        elif kind == "implementation":
+            task_children.append(child)
+        else:
+            complete = False
+            review_lines.append(f"[REVIEW  ] issue #{child['number']} - {child['title']} - ambiguous or unsupported type; confirm classification in place")
     if hide_resolved:
-        task_children = [
-            c for c in task_children
-            if not (c["state"] == "CLOSED" or "wontfix" in c["labels"])
-        ]
+        task_children = [c for c in task_children if not (c["state"] == "CLOSED" or triage_roles()["wontfix"] in c["labels"])]
 
     unresolved_lines = []
     no_task_lines = []
@@ -235,20 +235,22 @@ def report_map(map_number: int, hide_resolved: bool) -> bool:
                     "- resolved decision, no Task: comment set yet"
                 )
 
-    if not unresolved_lines and not no_task_lines and not task_children:
+    if not unresolved_lines and not no_task_lines and not task_children and not review_lines:
         return complete
 
     print(f"\n== map #{map_number} ==")
+    for line in review_lines:
+        print(line)
     for line in unresolved_lines:
         print(line)
     for line in no_task_lines:
         print(line)
 
     if task_children:
-        print("-- task issues (to-tickets triage vocabulary, not wayfinder) --")
+        print("-- implementation issues (triage vocabulary) --")
         for c in sorted(task_children, key=lambda c: c["number"]):
-            triage_labels = [l for l in c["labels"] if l != TASK_LABEL]
-            status_display = triage_labels[0] if triage_labels else "(no triage label found)"
+            triage_labels = [l for l in c["labels"] if l in triage_roles().values()]
+            status_display = ", ".join(triage_labels) if triage_labels else "(no triage label found)"
             state_display = "closed" if c["state"] == "CLOSED" else status_display
             print(f"[{'TRIAGE':8}] issue #{c['number']:<4} - {c['title']} - {state_display}")
 
@@ -270,7 +272,7 @@ def main() -> int:
     for map_number in maps:
         if not report_map(map_number, hide_resolved):
             complete = False
-    print("\nAudit complete." if complete else "\nAudit INCOMPLETE: UNKNOWN results are not actionable.")
+    print("\nAudit complete." if complete else "\nAudit INCOMPLETE: REVIEW/UNKNOWN results are not actionable.")
     return 0 if complete else 1
 
 

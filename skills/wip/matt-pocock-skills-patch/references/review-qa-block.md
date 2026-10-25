@@ -6,7 +6,7 @@ carried into the map itself, per the Notes-override mechanism the
 
 > Every ticket that delivers real, remaining code — regardless of its
 > type, including a `prototype` ticket whose code stays in the repo,
-> not just `task`/`wayfinder:task` tickets — gets this block copied into
+> not just `implementation` tickets — gets this block copied into
 > its body and fully checked off before it's marked resolved (local-markdown:
 > `Status: resolved`; GitHub: the issue is closed):
 >
@@ -29,7 +29,7 @@ carried into the map itself, per the Notes-override mechanism the
 
 ## Why this exists
 
-Pulled from a real incident (not a hypothetical): a `task` ticket got
+Pulled from a real incident (not a hypothetical): an implementation ticket got
 marked resolved before its live/manual verification actually ran, because
 "resolved" was read as "the code compiles" rather than "the work described
 is genuinely done and checked." A checklist that must be fully ticked

@@ -4,6 +4,10 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+- `matt-pocock-skills-patch`: distinguish confirmed Wayfinder prerequisites from implementation triage; report ambiguous legacy classifications for in-place review without changing ticket identities or links.
+- `which-model`: centralize routing in the catalog, enforce exclusive provider filters through a local selector, and separate ordered defaults, on-request providers, and confirmed access. Historical unsupported catalog claims are unverified until sourced research establishes them.
+
 ### Fixed
 - `worktree-setup`: removal checks require review of all ignored paths, including build output and symlinks; build markers and filename patterns no longer imply reproducibility. Failed enumeration reports unknown safety, and path output escapes embedded newlines.
 - `coolify-server-update`: use a Bash command/logging wrapper with separate exit statuses and unique completion markers in manual and cmux mode; failed commands, failed logs, and missing completion evidence stop progression.

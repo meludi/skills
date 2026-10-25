@@ -18,9 +18,13 @@ Full-replaces `docs/agents/issue-tracker.md` with a patched version matching the
 |---|---|---|
 | `Parked` status | `Status: parked` line on the ticket file | `wayfinder:parked` label on the issue, plus a comment naming the trigger condition |
 | `Task:` field | Set manually, once a human has checked, on a resolved `grilling`/`prototype` ticket: `Task: issues/NN`, `Task: <effort>#NN`, `Task: not needed - <reason>`, or `Task: done (no ticket) - <evidence>`. No line at all is the default — "resolved but not yet followed up". | Same four forms, posted as a `Task: ...` comment on the closed issue instead of a file field (`Task: #NN`, `Task: <owner>/<repo>#NN`, ...). No comment at all is the same default. |
-| Task-ticket marker | `Type: task` line, added to every `to-tickets`-created ticket | `wayfinder:task` label, added to every `to-tickets`-created issue |
+| Task-ticket marker | `Type: implementation` line, added to every `to-tickets`-created ticket | `implementation` label, added to every `to-tickets`-created issue |
 | Review/QA checklist | Optional addendum for wayfinder maps that execute in-map — identical text and trigger in both flavors (see `references/review-qa-block.md`) | |
 | Commit message citation | `(<feature>#NN)` / `(ADR-NNNN)` in the subject line, optional | `(#NN)` / `(<owner>/<repo>#NN)` / `(ADR-NNNN)`, optional — no feature-qualifier needed, GitHub issue numbers are already unique per repo |
+
+## Classification compatibility
+
+Wayfinder prerequisites keep `Type: task` / `wayfinder:task` and add `Purpose: prerequisite` after intent is confirmed. Implementation uses the separate markers above. Legacy ambiguous or conflicting classifications appear as `REVIEW` and make the audit incomplete; preserve file paths, issue numbers, and `Task:` links when migrating. See the tracker references for the full contract.
 
 ## Modes
 
@@ -38,20 +42,22 @@ Same command, plain text arguments this skill's own `SKILL.md` parses, not separ
 |---|---|
 | `effort` (local-markdown only) | One Wayfinder planning unit: a folder under `.scratch/<effort>/` holding a `map.md` plus its `issues/<NN>-<slug>.md` tickets, or a map-less ticket collection such as a backlog (see `references/issue-tracker.md`, "Wayfinding operations"). Optional — names one or more such folders to scope the scan to. Omitted → scans every effort under `.scratch/` that has a `map.md` or an `issues/` folder. |
 | `map#` (GitHub only) | One or more `wayfinder:map`-labelled issue numbers to scope the scan to. Omitted → scans every open `wayfinder:map` issue. |
-| `--no-resolved` (alias `--nr`) | Drops `TRIAGE` tickets (category 3 below) that are done — local-markdown: raw `Status:` is `resolved` or `wontfix`; GitHub: closed, or labelled `wontfix` — from the report. `wontfix` means closed as out of scope. Does not affect the other two categories. |
+| `--no-resolved` (alias `--nr`) | Drops `TRIAGE` tickets (category 3 below) that are done — local-markdown: raw `Status:` is `resolved` or `wontfix`; GitHub: closed, or labelled `wontfix` — from the report. `wontfix` means closed as out of scope. Does not hide planning, follow-up, or classification-review results. |
 | `--backlog` (local-markdown only) | Restricts the scan to efforts without a `map.md` (ticket collections, not wayfinder maps). GitHub has no map-less collection to restrict to — every map is a `wayfinder:map` issue. |
 
 ## `audit` report
 
 GitHub audits fetch all pages of maps, children, blockers, and follow-up comments. Failed or malformed responses appear as `UNKNOWN`; other available results remain visible, but the overall audit is `INCOMPLETE` and exits 1. Unknown dependencies do not qualify as `FRONTIER`. A complete audit exits 0. Unsupported APIs require manual inspection.
 
-Three categories per effort/map, not a full task list. An effort/map with nothing open, nothing unreviewed, and no task tickets is omitted entirely.
+Four categories per effort/map, not a full task list. An effort/map with nothing open, nothing unreviewed, and no task tickets is omitted entirely.
 
-1. **`FRONTIER`/`CLAIMED`/`BLOCKED`/`PARKED`** — `research`/`prototype`/`grilling` tickets (local) or `wayfinder:research`/`wayfinder:prototype`/`wayfinder:grilling`-labelled issues (GitHub) that aren't resolved yet (local: own `Status:` isn't `resolved`; GitHub: not closed).
+1. **`FRONTIER`/`CLAIMED`/`BLOCKED`/`PARKED`** — `research`/`prototype`/`grilling` and confirmed prerequisite `task` tickets (local) or `wayfinder:research`/`wayfinder:prototype`/`wayfinder:grilling`-labelled issues (GitHub) that aren't resolved yet (local: own `Status:` isn't `resolved`; GitHub: not closed).
 2. **`NO-TASK`** — resolved/closed tickets of type `grilling` or `prototype` with no `Task:` field (local) or `Task:` comment (GitHub) yet (resolved `research`/task tickets excluded from this check).
-3. **`TRIAGE`** — `Type: task` tickets (local) or `wayfinder:task`-labelled issues (GitHub), created by mattpocock's own `to-tickets` skill. Shown with their raw status string/label verbatim — `to-tickets` uses its own 5-role vocabulary (`needs-triage`/`needs-info`/`ready-for-agent`/`ready-for-human`/`wontfix`, see `docs/agents/triage-labels.md` for the project's actual label strings) instead of this patch's `claimed`/`resolved`/`parked`.
+3. **`TRIAGE`** — `Type: implementation` tickets (local) or `implementation`-labelled issues (GitHub), created by mattpocock's own `to-tickets` skill. Shown with their raw status string/label verbatim — `to-tickets` uses its own 5-role vocabulary (`needs-triage`/`needs-info`/`ready-for-agent`/`ready-for-human`/`wontfix`, see `docs/agents/triage-labels.md` for the project's actual label strings) instead of this patch's `claimed`/`resolved`/`parked`.
    - None of the five roles mean "done". Local-markdown's accepted extension: once a task ticket is verified done, overwrite its `Status:` line with `resolved` in place. GitHub needs no such extension — its native closed state already means "done". Use `--no-resolved` (or `--nr`) to drop those from the report afterward.
-   - `to-tickets`' own template never writes the marker itself — add `Type: task` (local) or the `wayfinder:task` label (GitHub) to each ticket right after publishing, or it falls through to the wayfinder-unknown-type path and can be misreported as `FRONTIER`.
+   - `to-tickets`' own template never writes the marker itself — add `Type: implementation` (local) or the `implementation` label (GitHub) to each ticket right after publishing. Missing markers now require classification review.
+
+4. **`REVIEW`/`UNKNOWN`** — ambiguous legacy or conflicting types and unavailable required data. These remain visible, including closed legacy tickets with `--no-resolved`; the audit exits 1 until resolved.
 
 ## Install
 
