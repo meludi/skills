@@ -8,14 +8,34 @@ User-invoked (`/worktree-setup`). See [`SKILL.md`](./SKILL.md) for the full inst
 
 ## What it does
 
-The skill holds the logic; the project holds a committed `.worktree-setup` manifest in its root listing what to restore. `scripts/setup.sh` applies it idempotently.
+The skill holds the logic; the project holds a committed `.worktree-setup` manifest in its root listing what to restore. `scripts/setup.sh` validates all entries before applying them and verifies their final outcomes.
 
 | Manifest entry | Meaning |
 |---|---|
 | `link <path>` | Symlink `<path>` to the main checkout. |
-| `build <marker> <command>` | Run `<command>` unless `<marker>` file already exists. |
+| `build <marker> <command>` | Run `<command>` with error/pipeline failure preservation unless a regular `<marker>` already exists; require it after a successful build. Existing markers do not prove freshness. |
 
 If a project has no manifest yet, the skill diffs gitignored paths between the main checkout and the worktree (`scripts/missing-ignored.sh`), proposes link/build/skip per path, and writes the manifest after confirmation. It also checks for dangling skill symlinks and for symlinks showing up as untracked (directory-only `foo/` ignore patterns don't match symlinks).
+
+## Setup safety and completion
+
+All manifest entries are required. Missing sources, wrong existing links, unsafe
+paths, failed builds, and missing markers make the run incomplete. Existing
+conflicting data is preserved. Only a dangling final link at a safe destination
+may be replaced. Paths through symlink parents, traversal/absolute paths, Git
+metadata, and entries below another planned shared link are rejected before
+mutation. Final link targets may still point into the main checkout.
+
+Checkout discovery uses Git's registry and verifies repository identity rather
+than assuming the parent of `.git` is the source. Ambiguous/unsupported layouts
+stop instead of guessing. Builds are trusted project commands, not sandboxed;
+avoid concurrent filesystem changes during setup.
+
+Gap discovery is advisory and shell-escapes unusual paths. Its default noise
+filter is explicit; `scripts/missing-ignored.sh --all` includes excluded
+candidates when writing a manifest. Inspection failure is not an empty result.
+A verified manifest is not a guarantee of dependency freshness, project readiness,
+or safe disposal of ignored files. Partial work remains for review, not rollback.
 
 ## Modes
 
@@ -55,4 +75,4 @@ npx skills@1.7.0 update -p -y worktree-setup
 
 ## Prerequisites
 
-A non-bare main checkout (the main worktree is the parent of the git common dir). Bash.
+A non-bare source checkout that Git can identify unambiguously, Bash, and Git with NUL-delimited worktree listing support. Unsupported layouts fail without writes. Run the documented project checks separately to establish readiness.

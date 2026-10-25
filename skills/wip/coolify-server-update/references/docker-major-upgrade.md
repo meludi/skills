@@ -9,9 +9,26 @@ Each one turns assumed risk into measured risk. In the run this is based on, all
 four came back clean, which lowered the assessment from medium to low risk, and two
 of them produced artefacts that would have been valuable under pressure.
 
+<!-- maintenance-config-probe -->
 ```bash
-cat /etc/docker/daemon.json 2>/dev/null || echo "NO daemon.json"
+config_dir=/etc/docker
+if [ ! -d "$config_dir" ] || [ ! -r "$config_dir" ] || [ ! -x "$config_dir" ]; then
+  echo "[UNKNOWN] Cannot inspect Docker configuration directory." >&2
+  exit 1
+fi
+if [ -e "$config_dir/daemon.json" ] || [ -L "$config_dir/daemon.json" ]; then
+  if ! cat "$config_dir/daemon.json"; then
+    echo "[UNKNOWN] Docker configuration read failed." >&2
+    exit 1
+  fi
+else
+  echo "NO daemon.json"
+fi
 ```
+<!-- /maintenance-config-probe -->
+
+A failed read is not evidence that the configuration is absent. Run the probe
+inside the same failure-preserving wrapper as other maintenance commands.
 
 Non-standard options are the most common cause of "daemon won't start after a major
 upgrade". The Coolify default (`log-driver`, `log-opts`, `default-address-pools`) is
@@ -26,7 +43,12 @@ will not find the version. This turns a downgrade into copy-paste instead of a
 search under pressure.
 
 ```bash
-sudo iptables -S | grep -vE "DOCKER|^-N|^-P" | head -30
+if rules=$(sudo iptables -S); then
+  printf '%s\n' "$rules" | awk '!/DOCKER|^-N|^-P/ { if (shown++ < 30) print }'
+else
+  echo "[UNKNOWN] Cannot inspect firewall rules." >&2
+  exit 1
+fi
 ```
 
 Docker 29 switches to nftables. Only custom rules are at risk; if everything listed
@@ -73,9 +95,28 @@ Stage 3 is the one that gets skipped and the one that matters most.
 
 | Stage | Command / action | Covers |
 |---|---|---|
-| 1 Parsing | `for f in /data/coolify/applications/*/docker-compose.yaml; do echo "=== $f"; docker compose -f "$f" config -q && echo "OK"; done` | Compose can read Coolify's files |
+| 1 Parsing | The fail-preserving Compose probe below | Compose can read Coolify's files |
 | 2 Deployment | Redeploy a non-critical Application in the dashboard | Container start, network, Traefik routing |
 | 3 Build | **Advanced → Force deploy (without cache)** on the same app | Buildx, BuildKit, the actual build path |
+
+Run stage 1 through the approved command/logging wrapper. A failed file must not
+be hidden by a later successful iteration.
+
+<!-- maintenance-compose-probe -->
+```bash
+for f in /data/coolify/applications/*/docker-compose.yaml; do
+  if [ ! -f "$f" ]; then
+    echo "[UNKNOWN] No readable application Compose files found." >&2
+    exit 1
+  fi
+  printf 'Checking %s\n' "$f"
+  if ! docker compose -f "$f" config -q; then
+    echo "[UNKNOWN] Compose validation failed; stop verification." >&2
+    exit 1
+  fi
+done
+```
+<!-- /maintenance-compose-probe -->
 
 The file extension is `.yaml`, not `.yml`.
 
@@ -92,20 +133,33 @@ Only *Applications* have a Redeploy button; *Service Stacks* offer only Restart.
 been applied". If present, a redeploy also rolls out pending changes that are not
 yours. Pick a different app or clarify what is pending first.
 
-## Rollback, in escalating order
+## Recovery options, proposed only after inspection
+
+Use the shared `decision-guide.md`: collect evidence, propose a concrete action,
+obtain approval, and verify recovery. A fresh snapshot earlier in the run does not
+replace confirmation of usability and acceptance of writes lost since capture.
+If no usable snapshot exists, keep the case open and escalate; do not improvise
+or promise restoration. Verify vendor-specific downgrade/restore procedures
+against current authoritative documentation before use.
+
+Possible options, not an automatic execution order:
 
 1. **Targeted fix** — diagnose first: does the *daemon* fail
    (`sudo journalctl -u docker -n 100 --no-pager`, usually a `daemon.json` option
    the new version rejects, named in the log) or do *containers* fail
-   (`invalid endpoint settings` → remove the network and let Coolify recreate it)?
+   (for example, `invalid endpoint settings`)? Inspect network state before
+   proposing any change; never remove a network solely from that message.
 2. **Downgrade without snapshot** — `apt-cache madison docker-ce` for the exact
    strings, then install all `docker-ce*` packages together with
    `--allow-downgrades`. Leave `containerd.io` alone: a 2.x → 1.x downgrade is not
    state-compatible.
 3. **Snapshot restore** — minutes, but everything since the snapshot is gone.
 
-**Hard boundary**: if *live sites* are down (not just the dashboard), stage 1 is
-over — restore, debug afterwards. The status page is the discriminator.
+**Urgency**: if live services are down, make the next supported recovery decision
+or escalation promptly. An outage does not prove that snapshot restore is usable
+or accepted. An unavailable status page is unknown; verify affected services
+through available evidence. Do not continue routine changes while required
+recovery verification is unresolved.
 
 ## Messages that look alarming but are not
 

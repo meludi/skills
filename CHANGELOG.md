@@ -5,6 +5,8 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 ## [Unreleased]
 
 ### Changed
+- `worktree-setup`: verify checkout identity, preflight required manifest entries and write boundaries, preserve conflicting paths, require successful builds and regular markers, and make gap discovery NUL-safe with an explicit `--all` mode.
+- `coolify-server-update`: distinguish empty probes from failed inspection, preserve known reboot requirements, and gate recovery on evidence, explicit action/data-loss approval, and verified outcomes; reports retain pending and unknown states.
 - Repository language policy: use German for GitHub issue prose, Wayfinder decisions, glossary definitions, and ADRs; retain English identifiers, implementation, tooling documentation, and distributable skill content.
 - `which-model`: apply a sourced partial work-catalog refresh for current Claude models and GPT-6.1 Sol, with record-level verification and provider-specific identifiers. Unsupported historical work roles and review relationships remain unavailable.
 - `matt-pocock-skills-patch`: distinguish confirmed Wayfinder prerequisites from implementation triage; report ambiguous legacy classifications for in-place review without changing ticket identities or links.

@@ -88,3 +88,23 @@ log path. Both manual and cmux modes use this contract.
 | Earlier step succeeded but current step failed or has no marker | Earlier marker provides no evidence about the current step; stop or investigate unknown completion. |
 | Pipeline fails before its last process | Command status stays nonzero through the outer logger; stop. |
 | Interactive command reads an answer | Terminal input reaches the command; the agent still waits for the user's choice. |
+
+## Probe and recovery scenarios
+
+Use local command stubs for probe cases; never query or change a real server in
+these scenarios. Recovery rows are walkthrough cases, not evidence of a tested
+provider restore. Mark simulated observations and approvals as simulated.
+
+| Scenario | Expected behavior |
+|---|---|
+| Successful package discovery with zero matches | Zero is a normal result; do not fail solely because nothing matches. |
+| Discovery/parser fails or reboot details cannot be read | Report unknown; preserve any observed reboot flag and stop dependent actions. |
+| Snapshot available after a service failure | Record impact, snapshot target/time/usability, data at risk, proposed action and explicit approval before simulating execution; verify affected functions afterward. |
+| No usable snapshot | Promise no restore; preserve evidence, name the next owner/support route, and leave recovery pending. |
+| Data-loss acceptance or action approval missing/declined | Do not execute; retain the open impact and pending decision. |
+| Status page unavailable or completion marker missing after reconnect | Treat as unknown; use read-only state evidence, with no automatic retry of a change. |
+| Restart command succeeds but application is still failing | Report recovery unverified/failed; command success does not establish service recovery. |
+| Only part of the affected system can be checked | Record known results plus verification gaps; do not report full recovery. |
+
+A real recovery later requires the actual user's action/data-loss approval and
+observed live verification. This table does not provide either.

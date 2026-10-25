@@ -210,12 +210,40 @@ Step 8.
 
 **Pending updates**
 
+Refresh metadata with the separately approved `sudo apt update`, then run this
+probe through the command/logging wrapper. An empty successful query is a normal
+result; a failed producer or parser is unknown and stops dependent actions.
+
+<!-- maintenance-package-probe -->
 ```bash
-sudo apt update
-apt list --upgradable 2>/dev/null | grep -c upgradable
-apt list --upgradable 2>/dev/null | grep -c -- "-security"
-apt list --upgradable 2>/dev/null | grep -E "docker|containerd|linux-image|linux-headers|libc6"
+if packages=$(LC_ALL=C apt list --upgradable); then
+  :
+else
+  echo "[UNKNOWN] Package discovery failed." >&2
+  exit 1
+fi
+if summary=$(printf '%s\n' "$packages" | awk '
+  /^[[:space:]]*$/ || /^Listing\.\.\./ { next }
+  index($1, "/") && NF >= 3 {
+    total++
+    if (index($0, "-security")) security++
+    if ($1 ~ /^(docker|containerd|linux-image|linux-headers|libc6)/) relevant = relevant $0 "\n"
+    next
+  }
+  { malformed = 1 }
+  END {
+    if (malformed) exit 2
+    printf "Pending packages: %d\nSecurity packages: %d\n", total, security
+    if (relevant == "") print "Relevant packages: none"
+    else printf "%s", relevant
+  }'); then
+  printf '%s\n' "$summary"
+else
+  echo "[UNKNOWN] Package inspection failed." >&2
+  exit 1
+fi
 ```
+<!-- /maintenance-package-probe -->
 
 `apt update` only refreshes the package lists; installed software stays as it
 is. The counts give total and security packages; the last line shows whether
@@ -230,9 +258,30 @@ window; that needs no hold.
 
 **Reboot already pending**
 
+<!-- maintenance-reboot-probe -->
 ```bash
-[ -f /var/run/reboot-required ] && echo "REBOOT REQUIRED:" && cat /var/run/reboot-required.pkgs || echo "NO REBOOT NEEDED"
+reboot_dir=/var/run
+if [ ! -d "$reboot_dir" ] || [ ! -r "$reboot_dir" ] || [ ! -x "$reboot_dir" ]; then
+  echo "[UNKNOWN] Cannot inspect reboot state." >&2
+  exit 1
+fi
+if [ -L "$reboot_dir/reboot-required" ]; then
+  echo "[UNKNOWN] Unexpected reboot flag symlink." >&2
+  exit 1
+elif [ -f "$reboot_dir/reboot-required" ]; then
+  echo "REBOOT REQUIRED:"
+  if [ ! -f "$reboot_dir/reboot-required.pkgs" ] || ! cat "$reboot_dir/reboot-required.pkgs"; then
+    echo "[UNKNOWN] Reboot is required; package details are unavailable." >&2
+    exit 1
+  fi
+elif [ -e "$reboot_dir/reboot-required" ]; then
+  echo "[UNKNOWN] Unexpected reboot flag type." >&2
+  exit 1
+else
+  echo "NO REBOOT NEEDED"
+fi
 ```
+<!-- /maintenance-reboot-probe -->
 
 A flag here predates this run (see Step 6) and means a reboot is due whatever
 scope is chosen.
@@ -295,10 +344,14 @@ Wait for the scope choice before continuing.
 
 Skip for C.
 
-Explain: a provider snapshot is a full copy of the disk at this moment. Restore
-takes minutes on the same server, unlike a daily backup restore (slower, often a
-rebuild). Whether it is optional, recommended or required follows from the
-rating in Step 3; say which applies.
+Explain the provider snapshot and record its capture point. Confirm the actual
+restore procedure and timing with the provider; do not assume that a backup
+restore is interchangeable. Whether it is optional, recommended or required follows from the
+rating in Step 3; say which applies. Record the snapshot identifier, capture time,
+and server when one is created. If skipped, record that snapshot recovery may
+not be available. Before any later restore, confirm usability and the target,
+explain potential loss of writes since capture, and obtain separate approval.
+Use the recovery decision guide if no usable snapshot exists.
 
 Hetzner Cloud: Console → server → **Snapshots** → **Create snapshot**, wait
 ~1–2 min. Old snapshots can be deleted after a few days of clean operation;
@@ -324,13 +377,37 @@ an allowed origin" — those are the **rejected** ones. Expected there: `docker-
 (origin `download.docker.com` is not allowed) and packages from `*-updates`
 (e.g. `tzdata`), which is not a security pocket.
 
-Prove rather than guess whether a security package is installed:
+To inspect matching pending upgrades, preserve the query status first:
 
+<!-- maintenance-security-probe -->
 ```bash
-apt list --upgradable 2>/dev/null | grep -E "openssl|libssl"
+if packages=$(LC_ALL=C apt list --upgradable); then
+  if matches=$(printf '%s\n' "$packages" | awk '
+    /^[[:space:]]*$/ || /^Listing\.\.\./ { next }
+    index($1, "/") && NF >= 3 {
+      if ($1 ~ /^(openssl|libssl)/) { print; found = 1 }
+      next
+    }
+    { malformed = 1 }
+    END {
+      if (malformed) exit 2
+      if (!found) print "No matching upgrade listed; installation not established."
+    }'); then
+    printf '%s\n' "$matches"
+  else
+    echo "[UNKNOWN] Package inspection failed." >&2
+    exit 1
+  fi
+else
+  echo "[UNKNOWN] Package discovery failed." >&2
+  exit 1
+fi
 ```
+<!-- /maintenance-security-probe -->
 
-No output = installed.
+A successful query with no matching upgrade does not prove installation or
+freshness. Confirm installation/version separately with `dpkg-query -s` for the
+exact package names present on this host. A failed query remains unknown.
 
 Note for the report: host patches such as OpenSSL do **not** reach containers.
 Each image ships its own libraries and needs a rebuild against an updated base.
@@ -354,9 +431,8 @@ server the safe answer is almost always the pre-highlighted default (e.g.
 
 ### Step 6: Reboot requirement
 
-```bash
-[ -f /var/run/reboot-required ] && echo "REBOOT REQUIRED:" && cat /var/run/reboot-required.pkgs || echo "NO REBOOT NEEDED"
-```
+Run the exact reboot probe from Step 2 through the command/logging wrapper.
+Missing or unreadable details do not clear an observed reboot requirement.
 
 The flag is **not** tied to this run — it can come from an automatic
 `unattended-upgrades` run days earlier. `libc6` listed after an `InstCount=0`
@@ -385,8 +461,10 @@ docker ps --format "table {{.Names}}\t{{.Status}}"
 ```
 
 All containers back, none missing; then the status page — all monitors green.
-That covers the live systems; individual curl checks are unnecessary. On any
-red, use `references/decision-guide.md` before proceeding.
+A green status page covers only its configured monitors. Verify any affected
+function it does not monitor separately. Failed or unavailable verification stays
+unknown. On any red or unknown required check, use `references/decision-guide.md`
+before proceeding.
 
 ### Step 7b: Coolify and Traefik
 
@@ -408,13 +486,14 @@ Both are updated through the Coolify dashboard, not apt.
   before assuming the dialog is open; if the image tag hasn't changed and no
   dialog is found, ask the user to click the button themselves rather than
   retrying blindly (repeated clicks risk queuing redundant jobs).
-- Afterwards: `docker ps --format "table {{.Names}}\t{{.Status}}" | grep coolify`
-  — all `healthy`, including `coolify-db` (migration ran cleanly).
-- Blast radius: the control plane (`coolify`, `coolify-db`, `coolify-realtime`,
-  `coolify-redis`) is separate from the live containers; Traefik keeps routing.
-  A failure usually hits only the dashboard. Fix with `docker logs coolify --tail 100`,
-  then `docker restart coolify`. Escalate to a snapshot restore only if live
-  sites are down — the status page tells the two apart.
+- Afterwards: inspect the expected control-plane containers and their health.
+  Healthy container status alone does not prove migration or application success;
+  inspect relevant logs and affected functions when verifying the upgrade.
+- Inspect control-plane logs and live-service health separately. A red dashboard
+  does not establish the cause or prove that applications are unaffected. Propose
+  a specific restart or recovery only with supporting findings and user approval;
+  use `references/decision-guide.md`. A snapshot restore requires a usable
+  identified snapshot and explicit acceptance of potential lost writes.
 
 **Traefik proxy**
 
@@ -436,8 +515,10 @@ of them are irrelevant. Don't dismiss it as risky, don't wave it through
 unchecked either.
 
 Risk is higher than for the Coolify platform: Traefik carries all live traffic.
-Expect ~15–30 s downtime on a minor jump. Rollback: set the tag back to the known
-good version, Save, Restart Proxy.
+Plan downtime for a minor jump; timing depends on the host. If recovery is
+needed, confirm the recorded version/configuration and propose a concrete tag
+rollback for approval. Do not repeat a restart merely because its completion is
+unknown. Follow `references/decision-guide.md` for prerequisites and verification.
 
 Afterwards run `traefik version` again. The pulled version can be **newer** than
 the one Coolify announced; record the actual one. Then check the status page.
@@ -492,6 +573,15 @@ propose the edit to that file. If it revealed something that applies to any
 Coolify server, say so — it belongs in this skill, not in the project.
 
 ---
+
+## Recovery after failure or unknown completion
+
+Pause dependent changes and follow `references/decision-guide.md`: establish the
+state, propose a supported action with its effects, obtain approval, and verify
+the affected functions afterward. Keep symptoms and hypotheses separate. A
+missing/unusable snapshot or unavailable status page must not produce a promised
+restore or an assumed healthy state. Record pending, incomplete, and unknown
+outcomes in the report; no automatic restart, retry, or snapshot restore.
 
 ## Maintenance schedule
 

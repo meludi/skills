@@ -1,32 +1,22 @@
 #!/usr/bin/env bash
-# Lists gitignored paths that exist in the main checkout but not in the
-# current linked worktree - the candidates a fresh `git worktree add` leaves
-# out. One path per line, directories with a trailing slash. Caches and build
-# output are filtered out as noise; they get regenerated, not carried over.
-#
-# Run from anywhere inside the worktree. Exits 0 with no output when nothing
-# is missing, 2 when run in the main checkout itself, 1 for a bare repo.
+# Advisory gap discovery; --all includes paths hidden by the setup noise filter.
+# Output is shell-escaped, never a proof of setup completeness or disposal safety.
 set -euo pipefail
-
-root=$(git rev-parse --show-toplevel)
-root=$(cd "$root" && pwd -P)
-common=$(git rev-parse --path-format=absolute --git-common-dir)
-main=$(cd "$common/.." && pwd -P)
-
-if [ "$(git -C "$common" rev-parse --is-bare-repository)" = true ]; then
-    echo "bare repository: no main checkout to compare against" >&2
-    exit 1
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+source "$script_dir/worktree-context.sh"
+all=false
+case "${1:-}" in '') ;; --all) all=true ;; *) echo 'usage: missing-ignored.sh [--all]' >&2; exit 1 ;; esac
+[ "$#" -le 1 ] || { echo 'too many arguments' >&2; exit 1; }
+worktree_context
+if [ "$root" = "$main" ]; then echo 'not a linked worktree' >&2; exit 2; fi
+listing=$(mktemp "${TMPDIR:-/tmp}/worktree-gaps.XXXXXX")
+trap 'rm -f "$listing"' EXIT
+if ! git -C "$main" ls-files --others --ignored --exclude-standard --directory -z >"$listing"; then
+    echo '[UNKNOWN] Cannot enumerate ignored paths; discovery is incomplete.' >&2; exit 1
 fi
-if [ "$root" = "$main" ]; then
-    echo "not a linked worktree: $root is the main checkout" >&2
-    exit 2
-fi
-
-# Setup-only noise filter. Removal safety in finish-check.sh examines all ignored paths.
 noise='(^|/)(__pycache__|\.pytest_cache|\.ruff_cache|\.mypy_cache|\.DS_Store|\.claude/worktrees|dist|build|coverage|test-results|\.next|\.turbo|\.cache)(/|$)|\.(pyc|log|lock)$'
-
-git -C "$main" ls-files --others --ignored --exclude-standard --directory |
-    { grep -Ev "$noise" || true; } |
-    while IFS= read -r path; do
-        [ -e "$root/${path%/}" ] || [ -L "$root/${path%/}" ] || echo "$path"
-    done
+while IFS= read -r -d '' path; do
+    if ! "$all" && [[ "$path" =~ $noise ]]; then continue; fi
+    if [ ! -e "$root/${path%/}" ] && [ ! -L "$root/${path%/}" ]; then printf '%q\n' "$path"; fi
+done <"$listing"
+if ! "$all"; then echo 'Note: setup noise filtered; use --all to inspect excluded candidates.' >&2; fi

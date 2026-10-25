@@ -72,3 +72,17 @@ npx skills@1.7.0 update -p -y coolify-server-update
 |---|---|
 | Create `docs/agents/coolify-server-update.md` from `references/project-config-template.md` | The skill keeps no server facts of its own; without the file it asks for each value |
 | Add one line to the project's `CLAUDE.md` pointing at that file | Makes the config discoverable without loading it every session |
+
+## Failure and recovery reporting
+
+The workflow distinguishes successful empty probes from failed/unknown inspection.
+A known reboot flag remains required even when its package details cannot be read.
+An empty upgrade search does not prove installation. Required unknown checks stop
+dependent changes.
+
+Recovery follows the decision guide: establish impact, propose a supported action
+and its effects, obtain explicit approval, then verify affected functions. Snapshot
+restore additionally needs an identified usable snapshot and acceptance of lost
+writes since capture. Without a supported route, leave recovery pending and name
+the next owner. Reports can record failed, pending, incomplete, and unknown states;
+they do not assume every failed run restored a snapshot.

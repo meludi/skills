@@ -11,8 +11,8 @@ from the project config.
 **Risk rating**: Low / Medium / High / Stop — one-line reason
 **Execution mode**: manual / cmux
 **Duration**: ~X minutes
-**Reboot required**: Yes / No
-**Snapshot**: Created before the update / skipped (reason)
+**Reboot required**: Yes / No / Unknown
+**Snapshot**: Created (identifier, server, capture time) / skipped (reason) / availability unknown
 
 ---
 
@@ -30,7 +30,7 @@ from the project config.
 | Status page | All operational / issues found | |
 | Pending packages | X total / Y security | |
 | Docker / containerd / kernel / glibc | none / list | major jump → dedicated window |
-| Reboot pending before run | Yes (packages) / No | |
+| Reboot pending before run | Yes (packages known/unknown) / No / Unknown | |
 | Coolify / Traefik | running → latest | |
 
 ## Updates Applied
@@ -49,7 +49,7 @@ libraries) — note when relevant, e.g. for OpenSSL
 
 ## Reboot
 
-- **Required**: Yes / No
+- **Required**: Yes / No / Unknown
 - **Packages requiring reboot**: list or n/a
 - **Origin**: this run / a prior automatic unattended-upgrades run
 - **Downtime**: measured against the status page — state "no outage registered"
@@ -92,9 +92,25 @@ reclaimable, explain why rather than leaving the discrepancy unexplained.
 - Include corrections: if an estimate made during the run turned out wrong, record
   the corrected diagnosis, not just the final numbers
 
+## Recovery, if needed
+
+- **Observed impact**: confirmed affected functions / still working / unknown
+- **Evidence and suspected cause**: separate observations from hypotheses
+- **Proposed action and effects**: target, supporting evidence, disruption, risks
+- **Approval**: who approved which concrete action; pending / declined if applicable
+- **Snapshot, if proposed**: exact target, usable snapshot identifier and capture time
+- **Potential data loss**: writes at risk since capture; explicit acceptance or unknown
+- **Executed action**: actual action / none; do not infer execution from a proposal
+- **Verification**: affected functions checked, evidence, and remaining gaps
+- **Next owner/action**: follow-up or escalation, including no usable recovery route
+
 ## Outcome
 
-Completed successfully / Completed with issues / Failed — rollback to snapshot
+Completed successfully / Completed with issues / Failed / Recovery pending /
+Verification incomplete / State unknown
+
+State whether recovery was actually performed and verified. A failed run does not
+mean a snapshot was restored. Preserve known requirements when details are unknown.
 
 Open items tracked in <open-items file, relative link>.
 ```

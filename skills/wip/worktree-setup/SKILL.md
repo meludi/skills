@@ -24,17 +24,17 @@ Install it per project like any skill, with `.agents/` committed — then every 
 
 Run this skill's `scripts/setup.sh` from the worktree (the script documents the manifest format in its header). Relay its output. By exit code:
 
-- **0**: done — or this is the main checkout, nothing to do. Continue with step 2.
-- **1**: error (bare repo, bad manifest entry, failed build command, dangling skill symlinks). Report it and stop.
+- **0**: declared manifest outcomes verified — or this is the main checkout, nothing to do. This does not verify dependency freshness or overall project readiness. Continue with step 2.
 - **3**: the project has no `.worktree-setup` yet. Go to step 3.
+- **Other nonzero status**: incomplete/error (unknown checkout, unsafe path, conflict, missing source/marker, failed build or inspection). Report completed entries and the named problem, then stop.
 
 ## 2. Check for gaps
 
-Run `scripts/missing-ignored.sh` (this skill's folder). It lists gitignored paths present in the main checkout but absent here, caches/build output filtered out. Report what's still missing, but don't act on it unasked — the manifest is the project's decision about what belongs in a worktree; leftovers are usually deliberate (scratch dirs, pipeline output). If one looks like a real gap, suggest a manifest entry. Then step 4.
+Run `scripts/missing-ignored.sh` (this skill's folder). It lists missing ignored candidates with setup noise filtered out and reports that filter. Use `--all` to inspect excluded candidates. Its shell-escaped output is advisory, not proof of completeness; preserve unusual path names when presenting it. A failed discovery is unknown and stops this step. Report what's still missing, but don't act on it unasked — the manifest is the project's decision about what belongs in a worktree; leftovers are usually deliberate (scratch dirs, pipeline output). If one looks like a real gap, suggest a manifest entry. Then step 4.
 
 ## 3. No manifest → write one
 
-Run `scripts/missing-ignored.sh` and classify every path, showing the result as a table (path, action, reason) before touching anything:
+Run `scripts/missing-ignored.sh --all` and classify every reported path, showing the result as a table (path, action, reason) before touching anything:
 
 | Action | For | Why |
 |---|---|---|
@@ -44,6 +44,21 @@ Run `scripts/missing-ignored.sh` and classify every path, showing the result as 
 | **skip** | scratch/output dirs (`tmp/`, `out/`, experiments) | per-worktree by nature; no entry |
 
 Take build commands from the project's `README.md`/contributing docs, not guesses. For each build entry, pick a marker the command writes late (`.venv/bin/<a dev tool>`, `node_modules/.package-lock.json`), not the directory itself, so a half-finished build is redone.
+
+All manifest entries are required. Link paths are relative to the target root;
+absolute paths, `.`/`..` components, Git metadata, and symlink parents are rejected.
+The link itself stays in the worktree; its source target may be in the main
+checkout. Do not place another entry beneath a shared link. Existing non-dangling
+conflicts are preserved and reported, not automatically repaired.
+
+The script validates the plan before mutation and rechecks entries during and
+after execution. Markers must be regular files; successful build exit and marker
+presence are separate conditions. Existing markers skip builds with an explicit
+freshness limitation. Build commands run with Bash error/pipeline failure
+preservation and no stdin; expected nonzero probes need explicit handling.
+Arbitrary approved project commands are trusted code, not sandboxed by path
+validation. Avoid concurrent changes to the checkout while setup runs; these
+checks are not an adversarial filesystem sandbox or an automatic rollback.
 
 After the user confirms, write `.worktree-setup` to the worktree root — a short header comment, then one entry per line, e.g.:
 
@@ -67,7 +82,7 @@ Run step 1 again. Then suggest committing the manifest to the main branch, plus 
 
 ## 5. Report
 
-One line per path (linked / built / skipped / still missing). If skills were restored and don't show up in the session, the user needs to restart it — skills are usually loaded at session start.
+One line per path (verified / present with freshness unverified / conflict / failed / still missing). A partial run is not complete; preserve and report completed work rather than automatically rolling it back. If skills were restored and don't show up in the session, the user needs to restart it — skills are usually loaded at session start.
 
 ## Check before removing (`check`)
 
