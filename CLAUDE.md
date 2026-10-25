@@ -31,3 +31,17 @@ Repo-level [SemVer](https://semver.org/), tracked in `CHANGELOG.md` ([Keep a Cha
 ## Before changing a skill
 
 Check whether the change is a genuine improvement to the skill itself, or actually specific to one target project's needs — the latter belongs in that project's own `CLAUDE.md`/`docs/agents/`, not here.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `meludi/skills`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root, created lazily. See `docs/agents/domain.md`.
