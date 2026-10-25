@@ -4,7 +4,12 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-10-25
+
 ### Added
+- `update-packages` skill (`wip/`): project-agnostic pnpm package updates — a self-contained script (`pnpm outdated`/`pnpm audit`, safe patch auto-apply, Markdown report) plus `SKILL.md`, `README.md` and `references/reference.md` for the judgment steps (override placement, caret/tilde/exact choices, dependency groups, TypeScript fixes after updates).
+- `matt-pocock-skills-patch`: GitHub Issues flavor, auto-detected from the target project's `docs/agents/issue-tracker.md` heading — Parked becomes a `wayfinder:parked` label plus trigger comment, the `Task:` field a comment on the closed issue, the task-ticket marker a `wayfinder:task` label; bundled `scripts/audit_github.py`.
+- `matt-pocock-skills-patch`: optional commit-message citation convention (`(<feature>#NN)` / `(#NN)` / `(ADR-NNNN)` in the subject line), inserted under the target project's `CLAUDE.md` `## Git & Commits` heading; snippet in `references/commit-citation-snippet.md`.
 - `update-packages`: manifest groups. `update-packages.json` takes `groups` (`name`, `match` names/globs, `surfaces`, `checks` naming keys of `commands`, `qa`) and an `always` section; a group's checks run only when one of its packages changed, and the Result report's QA checklist gets one section per matched group (a Plan previews the affected groups). Changed packages no group covers are listed as a warning, not a failure. `requires` commands run with `--include <name>`. JSON schema in `references/update-packages.schema.json`; the script validates the manifest itself and stops on an invalid one.
 - `update-packages`: the script runs every verification gate itself and records each as `passed` / `failed` / `skipped (reason)`; it exits non-zero when any gate fails. Gates: peer pre-flight, typecheck, lint, read-only pre-commit, unit tests, build, audit, override bounds, `@types/node` vs `engines.node`.
 - `update-packages`: `--verify [--base <ref>]` writes the **Result** report against the final state, with changed direct dependencies from the lockfile diff (base: merge-base with `origin/HEAD`, else `main`/`master`) and a QA checklist (changelog impact, runtime smoke test, skipped gates, sign-off in the PR description).
@@ -26,6 +31,8 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 - `coolify-server-update`: the update scope is no longer chosen blind at the start. Step 0 now only asks language, real run vs. simulation, and execution mode; a new read-only reconnaissance step (system state plus pending packages, Docker/kernel/glibc in scope, pending reboot flag, Coolify/Traefik versions) feeds an assessment step that rates the risk (low / medium / high / stop), recommends a scope, and states whether the snapshot is optional, recommended or required. The snapshot moved after the assessment; "check only" became "stop after the assessment". Steps renumbered (0–9), `apt update` classified as allowed without approval in cmux mode, report template and simulation extended accordingly.
 
 ### Fixed
+- `matt-pocock-skills-patch`: `wontfix` tickets are hidden from the audit output.
+- `matt-pocock-skills-patch`: `audit_github.py` compared issue state from the REST `sub_issues` endpoint (lowercase `closed`) against uppercase `CLOSED`, so closed decision tickets were misreported as frontier instead of dropped or flagged.
 - `update-packages`: `SKILL.md` Step 1 told agents to move overrides from `pnpm-workspace.yaml` into `package.json` unconditionally. Since pnpm 11, the `pnpm` field of `package.json` is no longer read, so moved overrides were silently ignored. Step 1 (and the `pnpm audit --fix` notes in `SKILL.md` Step 6 and `references/reference.md`) now depend on the pnpm major: `pnpm-workspace.yaml` on 11+, `package.json` on 10 and earlier, never both.
 - Install commands in the root `README.md` and every skill `README.md` used `--skill=<name>`, which `skills@1.7.0` silently ignores — so each install pulled every skill in this repo. Changed to `--skill <name>` and added a warning to the root install section.
 
