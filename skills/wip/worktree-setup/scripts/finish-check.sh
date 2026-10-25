@@ -96,7 +96,17 @@ else
 fi
 
 ahead=$(git rev-list --count "$base..HEAD")
-missing=$(git cherry "$base" HEAD | grep -c '^+' || true)
+
+# Capture git cherry's own exit status directly: piping it straight into
+# grep -c would hide a producer failure behind grep's unrelated "0 matches"
+# exit code, which is the normal, expected outcome when nothing is missing.
+cherry_out=$(mktemp "${TMPDIR:-/tmp}/worktree-check.XXXXXX")
+trap 'rm -f "$cherry_out" "${ignored_paths:-}"' EXIT
+if ! git cherry "$base" HEAD >"$cherry_out"; then
+    echo "[UNKNOWN] Cannot determine which commits of $branch are in $base; removal safety is unknown." >&2
+    exit 1
+fi
+missing=$(grep -c '^+' "$cherry_out" || true)
 if [ "$ahead" = 0 ]; then
     echo "[ok]      Commits: everything on $branch is already in $base"
 elif [ "$missing" = 0 ]; then
@@ -129,7 +139,7 @@ fi
 # substitution would otherwise look like an empty, safe worktree. Keep NUL
 # delimiters so spaces and newlines cannot hide or split paths.
 ignored_paths=$(mktemp "${TMPDIR:-/tmp}/worktree-check.XXXXXX")
-trap 'rm -f "$ignored_paths"' EXIT
+trap 'rm -f "$cherry_out" "${ignored_paths:-}"' EXIT
 if ! git ls-files --others --ignored --exclude-standard --directory -z >"$ignored_paths"; then
     echo "[UNKNOWN] Cannot enumerate ignored paths; removal safety is unknown." >&2
     exit 1

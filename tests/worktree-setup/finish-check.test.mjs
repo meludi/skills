@@ -88,3 +88,32 @@ test('failed ignored-path enumeration is unknown, never safe', (t) => {
   assert.match(result.stderr, /UNKNOWN/);
   assert.doesNotMatch(result.stdout, /Result: safe/);
 });
+
+test('a failed commit comparison is unknown, never safe, even with an unmerged topic commit', (t) => {
+  const f = fixture(t);
+  writeFileSync(join(f.work, 'extra'), 'unique');
+  execFileSync(realGit, ['-C', f.work, 'add', 'extra'], { env: f.env });
+  execFileSync(realGit, ['-C', f.work, 'commit', '-m', 'unmerged topic commit'], { env: f.env });
+  const bin = join(f.dir, 'bin'); mkdirSync(bin);
+  writeFileSync(join(bin, 'git'), `#!${process.execPath}\nconst {spawnSync} = require('node:child_process');\nconst args = process.argv.slice(2);\nif(args[0] === 'cherry') { console.error('cherry failed'); process.exit(9); }\nconst r=spawnSync(${JSON.stringify(realGit)},args,{stdio:'inherit'}); process.exit(r.status ?? 1);\n`, { mode: 0o755 });
+  const result = f.run({ PATH: `${bin}:${process.env.PATH}` });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /UNKNOWN/);
+  assert.doesNotMatch(result.stdout, /Result: safe/);
+  assert.doesNotMatch(result.stdout, /Merge:/);
+});
+
+test('rebased copies with no missing commits still report safe', (t) => {
+  const f = fixture(t);
+  writeFileSync(join(f.work, 'extra'), 'unique');
+  execFileSync(realGit, ['-C', f.work, 'add', 'extra'], { env: f.env });
+  execFileSync(realGit, ['-C', f.work, 'commit', '-m', 'topic commit'], { env: f.env });
+  const mainDir = join(f.dir, 'main');
+  // A distinct committer date forces a different commit hash while keeping
+  // the same patch, so git cherry reports it as an equivalent rebase ("-")
+  // rather than the no-op same-object case a plain cherry-pick can produce.
+  execFileSync(realGit, ['-C', mainDir, 'cherry-pick', 'topic'], { env: { ...f.env, GIT_COMMITTER_DATE: '2020-01-01T00:00:00' } });
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, /rebased copies/);
+});

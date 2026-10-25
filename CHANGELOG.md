@@ -16,6 +16,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ### Fixed
 - `worktree-setup`: removal checks require review of all ignored paths, including build output and symlinks; build markers and filename patterns no longer imply reproducibility. Failed enumeration reports unknown safety, and path output escapes embedded newlines.
+- `worktree-setup`: a failed commit-inspection query (`git cherry`) no longer reports a false "safe to remove"; the pipeline output is captured separately from its exit status, and a failed query reports unknown safety and stops the workflow.
 - `coolify-server-update`: use a Bash command/logging wrapper with separate exit statuses and unique completion markers in manual and cmux mode; failed commands, failed logs, and missing completion evidence stop progression.
 - `update-packages`: reject failed or malformed package discovery before mutation, retain failed patch commands in the overall exit status, and clarify that verification commands and reports may write files.
 - `matt-pocock-skills-patch`: paginate GitHub maps, children, dependencies, and comments; unavailable or malformed data produces visible unknown results and a nonzero, incomplete audit instead of false empty or actionable results.
