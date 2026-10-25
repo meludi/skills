@@ -2,6 +2,16 @@
 
 A personal collection of Claude Code skills, packaged the way `mattpocock/skills` is: `skills/<bucket>/<name>/SKILL.md`, installable via `npx skills add`. Not affiliated with `mattpocock/skills`. See `README.md` for install/usage.
 
+## Language
+
+GitHub issue titles and prose, Wayfinder maps and tickets, their discussion and resolution comments, `GLOSSARY.md`, and `docs/adr/` are written in German for this repository. This project-specific rule overrides the user's global English-only technical-writing rule.
+
+Code, code comments, commit messages, `CHANGELOG.md`, `README.md`, `docs/agents/*.md`, and this file remain English. All distributable skill content under `skills/` stays English, including skill instructions, references, templates, scripts, and skill READMEs.
+
+Use German prose with English headwords and identifiers preserved. Keep code/class names, paths, commands, labels, status values, machine-readable field names and values (such as `Task:` and `Purpose: prerequisite`), commit hashes, and link targets unchanged. New glossary terms use an English headword with a German definition.
+
+Chat replies are German; follow the user's language if they switch.
+
 ## Bucket convention
 
 - `wip/`: fresh, not yet proven across enough projects to trust as stable. Everything starts here.
@@ -19,7 +29,7 @@ Tests for a skill's scripts live outside the skill folder, in `tests/<skill-name
 
 - Everything in a skill's own folder (its `SKILL.md` and whatever sits alongside it) must stay **project-agnostic** — no client names, no project-specific incident details, no domain vocabulary from any one target project. It has to be usable in any project matching the skill's stated prerequisites.
 - A `SKILL.md`'s "why this exists" reasoning may reference concrete incidents for credibility, but keep them anonymized (no client/project names) unless a specific project has explicitly agreed to be named.
-- English throughout (code, docs, commit messages) — this repo has no single target project's language convention to inherit.
+- Use the language rules above: German project decisions and discussion; English implementation, tooling documentation, and distributable skill content.
 - Conventional commit messages (`type(scope): description`, imperative, lowercase, no trailing period).
 - Never auto-commit, and never stage/unstage on your own initiative — show the diff and a draft message, wait for confirmation, only then stage and commit together (see global `CLAUDE.md`, "Git & Commits").
 
