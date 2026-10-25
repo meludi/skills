@@ -357,10 +357,45 @@ test('evaluateAudit fails only on high/critical production vulnerabilities', () 
   });
 });
 
-test('evaluateAudit skips instead of passing when the audit could not run', () => {
+test('evaluateAudit fails instead of passing when the audit could not run', () => {
   assert.deepEqual(evaluateAudit({ prod: null, full: counts(0, 0, 0, 0) }), {
-    status: 'skipped',
-    reason: 'pnpm audit returned no usable result',
+    status: 'failed',
+    detail: 'prod audit returned no usable result',
+  });
+  assert.deepEqual(evaluateAudit({ prod: counts(0, 0, 0, 0), full: null }), {
+    status: 'failed',
+    detail: 'full audit returned no usable result',
+  });
+});
+
+test('evaluateAudit fails on missing, mistyped, or negative severity counters', () => {
+  const missing = { metadata: { vulnerabilities: { critical: 0, high: 0, moderate: 0 } } };
+  assert.deepEqual(evaluateAudit({ prod: missing, full: counts(0, 0, 0, 0) }), {
+    status: 'failed',
+    detail: 'prod audit evidence invalid: missing "low"',
+  });
+
+  const stringCount = {
+    metadata: { vulnerabilities: { critical: 0, high: '1', moderate: 0, low: 0 } },
+  };
+  assert.deepEqual(evaluateAudit({ prod: counts(0, 0, 0, 0), full: stringCount }), {
+    status: 'failed',
+    detail: 'full audit evidence invalid: "high" is "1"',
+  });
+
+  const negativeCount = {
+    metadata: { vulnerabilities: { critical: 0, high: 0, moderate: 0, low: -1 } },
+  };
+  assert.deepEqual(evaluateAudit({ prod: negativeCount, full: counts(0, 0, 0, 0) }), {
+    status: 'failed',
+    detail: 'prod audit evidence invalid: "low" is -1',
+  });
+});
+
+test('evaluateAudit fails when full is narrower than prod for any severity', () => {
+  assert.deepEqual(evaluateAudit({ prod: counts(1, 0, 0, 0), full: counts(0, 0, 0, 0) }), {
+    status: 'failed',
+    detail: 'full count for "critical" (0) is less than prod count (1)',
   });
 });
 

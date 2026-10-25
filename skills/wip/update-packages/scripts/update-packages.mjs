@@ -627,20 +627,66 @@ const SEVERITIES = ['critical', 'high', 'moderate', 'low'];
 
 const formatCounts = (counts) => SEVERITIES.map((s) => `${counts[s]} ${s}`).join(', ');
 
-/**
- * Audit gate. Fails on high/critical production vulnerabilities only; dev
- * counts (full audit minus prod) are reported but never fail the run.
- */
-export function evaluateAudit({ prod, full }) {
-  const prodRaw = prod?.metadata?.vulnerabilities;
-  const fullRaw = full?.metadata?.vulnerabilities;
-  if (!prodRaw || !fullRaw) return skipped('pnpm audit returned no usable result');
-  const prodCounts = Object.fromEntries(SEVERITIES.map((s) => [s, prodRaw[s] || 0]));
-  const devCounts = Object.fromEntries(
-    SEVERITIES.map((s) => [s, Math.max(0, (fullRaw[s] || 0) - prodCounts[s])]),
-  );
+// One side's severity counts: all four required, each a non-negative
+// integer. A missing key or an out-of-contract value makes the whole side
+// unusable - absent counters are never defaulted to zero.
+function validateSeverityCounts(vulnerabilities, label) {
+  if (!vulnerabilities || typeof vulnerabilities !== 'object' || Array.isArray(vulnerabilities)) {
+    return { ok: false, reason: `${label} audit returned no usable result` };
+  }
+  const counts = {};
+  for (const s of SEVERITIES) {
+    if (!(s in vulnerabilities)) {
+      return { ok: false, reason: `${label} audit evidence invalid: missing "${s}"` };
+    }
+    const value = vulnerabilities[s];
+    if (!Number.isInteger(value) || value < 0) {
+      return { ok: false, reason: `${label} audit evidence invalid: "${s}" is ${JSON.stringify(value)}` };
+    }
+    counts[s] = value;
+  }
+  return { ok: true, counts };
+}
+
+// Both sides' shape/type/range, plus the invariant that the full audit is a
+// superset of the prod-only audit. Shared by evaluateAudit (for the
+// pass/fail detail) and auditGate (to decide whether the underlying
+// commands' exit status is worth surfacing).
+function validateAuditEvidence(prod, full) {
+  const prodResult = validateSeverityCounts(prod?.metadata?.vulnerabilities, 'prod');
+  if (!prodResult.ok) return prodResult;
+  const fullResult = validateSeverityCounts(full?.metadata?.vulnerabilities, 'full');
+  if (!fullResult.ok) return fullResult;
+  for (const s of SEVERITIES) {
+    if (fullResult.counts[s] < prodResult.counts[s]) {
+      return {
+        ok: false,
+        reason: `full count for "${s}" (${fullResult.counts[s]}) is less than prod count (${prodResult.counts[s]})`,
+      };
+    }
+  }
+  return { ok: true, prodCounts: prodResult.counts, fullCounts: fullResult.counts };
+}
+
+// Fails on high/critical production vulnerabilities, or on invalid evidence
+// (missing report, missing/invalid counters, full narrower than prod) -
+// invalid evidence never passes. Dev counts (full minus prod) are reported
+// but never fail the run on their own. Takes already-validated evidence so
+// callers that also need the raw valid/invalid flag (auditGate, for the
+// exit-status detail) don't have to validate twice.
+function auditGateFromEvidence(evidence) {
+  if (!evidence.ok) return failed(evidence.reason);
+  const { prodCounts, fullCounts } = evidence;
+  const devCounts = Object.fromEntries(SEVERITIES.map((s) => [s, fullCounts[s] - prodCounts[s]]));
   const detail = `prod: ${formatCounts(prodCounts)}; dev: ${formatCounts(devCounts)}`;
   return prodCounts.critical + prodCounts.high > 0 ? failed(detail) : passed(detail);
+}
+
+/**
+ * Audit gate. See `auditGateFromEvidence` for the pass/fail rules.
+ */
+export function evaluateAudit({ prod, full }) {
+  return auditGateFromEvidence(validateAuditEvidence(prod, full));
 }
 
 /**
@@ -1130,8 +1176,10 @@ class PackageUpdater {
   }
 
   auditGate() {
-    const prod = parseJsonOutput(shell('pnpm audit --prod --json').stdout);
-    const full = parseJsonOutput(shell('pnpm audit --json').stdout);
+    const prodResult = shell('pnpm audit --prod --json');
+    const fullResult = shell('pnpm audit --json');
+    const prod = parseJsonOutput(prodResult.stdout);
+    const full = parseJsonOutput(fullResult.stdout);
     const prodIds = new Set(Object.keys(prod?.advisories || {}));
     const details = Object.entries(full?.advisories || {})
       .filter(([, a]) => a.severity === 'high' || a.severity === 'critical')
@@ -1144,7 +1192,19 @@ class PackageUpdater {
         title: a.title,
         url: a.url,
       }));
-    return { gate: { name: 'audit', ...evaluateAudit({ prod, full }) }, details };
+    const evidence = validateAuditEvidence(prod, full);
+    const audit = auditGateFromEvidence(evidence);
+    // Exit status never decides validity (pnpm exits non-zero by design
+    // when it finds vulnerabilities); it's surfaced only for diagnosing
+    // invalid evidence, never as noise on a valid report.
+    const gate = !evidence.ok
+      ? {
+          name: 'audit',
+          status: audit.status,
+          detail: `${audit.detail} (pnpm audit --prod exited ${prodResult.status ?? 'unknown'}, pnpm audit exited ${fullResult.status ?? 'unknown'})`,
+        }
+      : { name: 'audit', ...audit };
+    return { gate, details };
   }
 
   overrideGate() {
