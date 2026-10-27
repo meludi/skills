@@ -12,7 +12,7 @@
  */
 
 import { spawnSync } from 'child_process';
-import { writeFileSync, readFileSync, existsSync, mkdirSync, readdirSync } from 'fs';
+import { writeFileSync, readFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from 'fs';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
 
@@ -1382,7 +1382,7 @@ function main() {
   return new PackageUpdater({ dryRun, verify, base, include }).execute();
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
     process.exitCode = main();
   } catch (error) {
