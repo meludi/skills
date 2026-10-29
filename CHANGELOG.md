@@ -4,6 +4,9 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+- `which-model`: document `--heavy`/`--light`/`--batch` tier flags and `--provider` values as tables in the README instead of inline prose.
+
 ## [0.7.0] - 2026-10-25
 
 ### Changed

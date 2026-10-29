@@ -13,7 +13,28 @@ Recommend a work or review model using a bundled catalog and personal provider p
 | `/which-model refresh` | Propose a sourced catalog and routing update; apply after confirmation |
 | `/which-model help` | Read-only command help |
 
-Use one of `--heavy`, `--light`, or `--batch` to fix the work tier. Review ignores these tier flags. `--provider chatgpt` exclusively restricts both primary and fallback to ChatGPT. `--provider claude,openrouter` permits exactly those two. Repeated filters are combined; unknown or empty values require clarification. A filter never changes saved preferences or grants access.
+Use one of `--heavy`, `--light`, or `--batch` to fix the work tier (table below). Review ignores these tier flags. `--provider claude,openrouter` restricts both primary and fallback to exactly those providers; repeated filters are combined, unknown or empty values require clarification, and a filter never changes saved preferences or grants access.
+
+### Tier flags
+
+| Flag | Tier | Meaning |
+|---|---|---|
+| `--batch` | `batch` | Mechanical editing |
+| `--light` | `light` | Ordinary bounded work |
+| `--heavy` | `heavy` | Architecture or difficult/risky work |
+
+Source of truth: [catalog.md](references/catalog.md) (tier definitions above the selection-data block).
+
+### `--provider` values
+
+| ID | Aliases |
+|---|---|
+| `claude` | `anthropic`, `Claude (Anthropic)` |
+| `chatgpt` | `openai`, `ChatGPT (OpenAI)` |
+| `opencode-go` | `go`, `OpenCode Go` |
+| `openrouter` | — |
+
+Source of truth: [catalog.md](references/catalog.md) (`providers` array). Update this table if that array changes.
 
 ## Personal state
 
