@@ -6,6 +6,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ### Changed
 - `which-model`: document `--heavy`/`--light`/`--batch` tier flags and `--provider` values as tables in the README instead of inline prose.
+- `which-model`: the onboarding question for default/on-request providers now lists every catalog provider ID as an option instead of leaving the choice set to the agent.
 
 ## [0.7.0] - 2026-10-25
 
