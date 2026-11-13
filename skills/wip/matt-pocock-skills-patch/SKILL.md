@@ -30,9 +30,10 @@ exactly the way this skill writes it.
     `--backlog` restricts it to exactly those map-less efforts. Tickets are
     files: `.scratch/<effort>/issues/NN-<slug>.md`.
   - **GitHub**: `scripts/audit_github.py [map# ...] [--no-resolved|--nr]` (no
-    `--backlog` — every map is a `wayfinder:map`-labelled issue, there is no
-    map-less collection to restrict to). The no-argument scan covers every
-    open `wayfinder:map` issue. Tickets are GitHub issues, referenced as
+    `--backlog` flag). The no-argument scan covers every open `wayfinder:map`
+    issue plus a `BACKLOG` section: every issue that is neither a map nor a
+    sub-issue of one (`[BACKLOG ]` lines, shown with the raw triage label or
+    `closed`). With `map#` arguments the backlog is skipped. Tickets are GitHub issues, referenced as
     `#NN`. The script fetches all pages. An unavailable API or malformed response
     produces `UNKNOWN` and an overall `INCOMPLETE` report with exit 1. Present
     available results together with those gaps; unknown dependencies never mean
@@ -62,7 +63,7 @@ exactly the way this skill writes it.
     project's actual (possibly renamed) label string when explaining a
     `TRIAGE` ticket to the user — but always show the raw string alongside
     that translation, never silently substitute one for the other.
-    `--no-resolved` (alias `--nr`) drops `TRIAGE` tickets that are done
+    `--no-resolved` (alias `--nr`) drops `TRIAGE` and `BACKLOG` tickets that are done
     (local: raw `Status: resolved`/`wontfix`; GitHub: closed, or labelled
     `wontfix`) from the report once they're no longer interesting on repeat
     runs — local flavor marks "done" by overwriting the ticket's `Status:`

@@ -48,9 +48,9 @@ Same command, plain text arguments this skill's own `SKILL.md` parses, not separ
 | Param | Meaning |
 |---|---|
 | `effort` (local-markdown only) | One Wayfinder planning unit: a folder under `.scratch/<effort>/` holding a `map.md` plus its `issues/<NN>-<slug>.md` tickets, or a map-less ticket collection such as a backlog (see `references/issue-tracker.md`, "Wayfinding operations"). Optional — names one or more such folders to scope the scan to. Omitted → scans every effort under `.scratch/` that has a `map.md` or an `issues/` folder. |
-| `map#` (GitHub only) | One or more `wayfinder:map`-labelled issue numbers to scope the scan to. Omitted → scans every open `wayfinder:map` issue. |
-| `--no-resolved` (alias `--nr`) | Drops `TRIAGE` tickets (category 3 below) that are done — local-markdown: raw `Status:` is `resolved` or `wontfix`; GitHub: closed, or labelled `wontfix` — from the report. `wontfix` means closed as out of scope. Does not hide planning, follow-up, or classification-review results. |
-| `--backlog` (local-markdown only) | Restricts the scan to efforts without a `map.md` (ticket collections, not wayfinder maps). GitHub has no map-less collection to restrict to — every map is a `wayfinder:map` issue. |
+| `map#` (GitHub only) | One or more `wayfinder:map`-labelled issue numbers to scope the scan to. Omitted → scans every open `wayfinder:map` issue and also lists the backlog: every issue that is neither a map nor a sub-issue of one (`BACKLOG` lines, raw triage label or `closed`). With `map#` the backlog is skipped. |
+| `--no-resolved` (alias `--nr`) | Drops `TRIAGE` and `BACKLOG` tickets (category 3 below) that are done — local-markdown: raw `Status:` is `resolved` or `wontfix`; GitHub: closed, or labelled `wontfix` — from the report. `wontfix` means closed as out of scope. Does not hide planning, follow-up, or classification-review results. |
+| `--backlog` (local-markdown only) | Restricts the scan to efforts without a `map.md` (ticket collections, not wayfinder maps). GitHub has no such flag; its map-less issues are always listed in the `BACKLOG` section of the no-argument scan. |
 
 ## `audit` report
 

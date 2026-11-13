@@ -2,6 +2,8 @@
 """Audit GitHub Wayfinder planning work, implementation triage, and follow-up.
 
 Run from the target project root: audit_github.py [--no-resolved|--nr] [map# ...].
+Without map arguments it also lists the backlog: every issue that is neither a
+map nor a sub-issue of one (--nr drops closed and wontfix ones).
 All required collections are paginated; unavailable data is UNKNOWN (exit 1).
 Prerequisites use wayfinder:task plus Purpose: prerequisite in the issue body;
 implementation uses the implementation label. Ambiguous legacy types are
@@ -282,6 +284,50 @@ def report_map(map_number: int, hide_resolved: bool) -> bool:
     return complete
 
 
+def report_backlog(hide_resolved: bool) -> bool:
+    """List issues outside every map. Maps of any state are excluded together
+    with their sub-issues, so a closed map's tickets never read as backlog."""
+    try:
+        state = "open" if hide_resolved else "all"
+        maps = paged_items(
+            f"repos/{{owner}}/{{repo}}/issues?state=all&labels={MAP_LABEL}&per_page=100"
+        )
+        in_map = set()
+        for item in maps:
+            number = issue_number(item)
+            in_map.add(number)
+            if item.get("sub_issues_summary", {}).get("total", 1):
+                in_map.update(child["number"] for child in fetch_children(number))
+        items = paged_items(f"repos/{{owner}}/{{repo}}/issues?state={state}&per_page=100")
+        lines = []
+        wontfix = triage_roles()["wontfix"]
+        for item in items:
+            number = issue_number(item)
+            if "pull_request" in item or number in in_map:
+                continue
+            title, labels = item.get("title"), item.get("labels")
+            if not isinstance(title, str) or not isinstance(labels, list) or any(
+                not isinstance(label, dict) or not isinstance(label.get("name"), str)
+                for label in labels
+            ):
+                raise AuditError(f"Incomplete metadata for issue #{number}")
+            names = [label["name"] for label in labels]
+            closed = issue_state(item) == "CLOSED"
+            if hide_resolved and (closed or wontfix in names):
+                continue
+            triage = [n for n in names if n in triage_roles().values()]
+            status = "closed" if closed else (", ".join(triage) or "(no triage label found)")
+            lines.append((number, f"[{'BACKLOG':8}] issue #{number:<4} - {title} - {status}"))
+    except AuditError as error:
+        print(f"\n== backlog (no map) ==\n[UNKNOWN ] Backlog unavailable: {error}")
+        return False
+    if lines:
+        print("\n== backlog (no map) ==")
+        for _, line in sorted(lines, reverse=True):
+            print(line)
+    return True
+
+
 def main() -> int:
     args = sys.argv[1:]
     hide_resolved = "--no-resolved" in args or "--nr" in args
@@ -297,6 +343,8 @@ def main() -> int:
     for map_number in maps:
         if not report_map(map_number, hide_resolved):
             complete = False
+    if not requested and not report_backlog(hide_resolved):
+        complete = False
     print("\nAudit complete." if complete else "\nAudit INCOMPLETE: REVIEW/UNKNOWN results are not actionable.")
     return 0 if complete else 1
 
