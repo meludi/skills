@@ -1,59 +1,37 @@
-# Content check (transitional)
+# Content check
 
-Read-only. Checks the SEO meta data of pages and apartments and flags copy suspicion.
-
-Transitional: this check runs on the plain `find*` tools until the server offers a dedicated
-check tool, which replaces it. The two meta field names below (`meta.title`,
-`meta.description`) are the only field paths this plugin uses; they go away with that switch.
-
-Not covered yet: missing translations in other fields and modules, and missing alt texts.
-Say so when presenting the result.
+Read-only. Runs the server tool `checkContent`, which applies the checks and returns
+deterministic findings. Do not check content yourself with `find*` tools.
 
 ## Scope
 
-Only pages and apartments carry SEO meta data, so the check covers those two collections.
-Default: all pages and apartments, languages `en`, `de` and `es`. The user may narrow it to
-named documents or languages; ask only if they hint at it.
+Default: the whole website in all languages, so call `checkContent` without arguments. The
+user may narrow it to collections, named documents (`ids`, found first with the `find*` tool)
+or languages; ask only if they hint at it.
 
 ## Read
 
-For `findPages` and `findApartments`, call:
+1. Call `checkContent`. The result carries `summary` (counts per check and language over all
+   findings), `total`, `missingAltText`, a first page of `findings`, and `nextOffset` if more
+   findings exist.
+2. For details, call it again with the same arguments and `offset: nextOffset` until no
+   `nextOffset` is returned, or only as far as the user wants to see.
 
-```json
-{
-  "locale": "all",
-  "depth": 0,
-  "limit": 100,
-  "page": 1,
-  "select": { "title": true, "meta": { "title": true, "description": true } }
-}
-```
-
-Increase `page` until the result reports the last page. Each document then carries every
-language under each localized field, e.g. `"title": {"en": "...", "de": "...", "es": "..."}`.
-A missing key, `null`, or a string that is empty after trimming counts as missing.
-
-## Checks
-
-| Check | Level |
-| --- | --- |
-| Meta title missing in a language | error |
-| Meta description missing in a language | error |
-| Meta title present but longer than 60 characters | hint |
-| Meta description present but outside 100–150 characters | hint |
-| Same meta title in the same language on more than one document | hint |
-| Identical meta title or description in two languages of one document | hint |
-
-Count characters as the user sees them (Unicode characters, not bytes), after trimming.
-Identical text across languages can be correct (brand names); it is a hint, not an error.
+If it returns `ok: false`, tell the user the check could not run and why, in plain words.
 
 ## Result
 
-1. Summary first: one line per check with counts per language, plus totals of errors and
-   hints. No document details yet.
+1. Summary first: one line per check with counts per language, the totals of errors and
+   notices, and the number of images without alt text (alt texts are added in the CMS under
+   Media). No document details yet.
 2. Offer details. On request, list per document: document title, field, language, problem,
-   level, admin link (see SKILL.md). Group by document.
-3. Close with what can be fixed: SEO fields are changed in the CMS admin for now. Do not
-   offer to change them over this connection in this version.
+   level, admin link from the finding. Group by document. Name fields in plain words, not as
+   paths.
+3. Say that header, footer and footer contents findings can only be fixed in the CMS admin.
+4. Offer to fix what this plugin can fix: missing or weak SEO fields (workflow "Fix SEO
+   fields"), missing translations in pages and apartments (workflow "Translate") and in
+   casas (workflow "Accommodation data"). Same text in two languages can be correct (brand
+   names); ask before treating a copy-suspicion notice as a fault. Start a fix only after the user picks
+   it, then follow "Writing" in SKILL.md, starting from the finding's path and locale.
 
 No file export.
