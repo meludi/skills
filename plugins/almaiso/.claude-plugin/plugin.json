@@ -1,0 +1,17 @@
+{
+  "name": "almaiso",
+  "version": "0.1.0",
+  "description": "Guided content workflows for the Almaíso CMS over its MCP server",
+  "author": {
+    "name": "meludi"
+  },
+  "userConfig": {
+    "api_key": {
+      "type": "string",
+      "title": "Almaíso CMS key",
+      "description": "Your personal MCP key for payload.almaiso.es. Stored in the system credential store, never in a file.",
+      "sensitive": true,
+      "required": true
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "almaiso": {
+      "type": "http",
+      "url": "https://payload.almaiso.es/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ${user_config.api_key}"
+      }
+    }
+  }
+}

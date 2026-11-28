@@ -4,6 +4,10 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- Claude Code marketplace `meludi-skills` (`.claude-plugin/marketplace.json`) with the client plugin `almaiso` in `plugins/almaiso/` (own version and changelog). Plugin skills set `metadata.internal: true` so `npx skills add` does not pick them up.
+- Repository convention: `plugins/` is the documented exception to project-agnostic content; plugins may be client-specific but must not contain sensitive content.
+
 ### Changed
 - `which-model`: document `--heavy`/`--light`/`--batch` tier flags and `--provider` values as tables in the README instead of inline prose.
 - `which-model`: the onboarding question for default/on-request providers now lists every catalog provider ID as an option instead of leaving the choice set to the agent.

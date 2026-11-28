@@ -1,0 +1,15 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "meludi-skills",
+  "description": "Claude Code plugins from meludi/skills",
+  "owner": {
+    "name": "meludi"
+  },
+  "plugins": [
+    {
+      "name": "almaiso",
+      "source": "./plugins/almaiso",
+      "description": "Guided content workflows for the Almaíso CMS over its MCP server"
+    }
+  ]
+}
