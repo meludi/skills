@@ -11,6 +11,14 @@ Personal Claude Code skills (`skills/<bucket>/<name>/SKILL.md`, installable via 
   - **[update-packages](./skills/wip/update-packages/README.md)**: updates pnpm dependencies with verification gates, reports, and project-specific QA.
   - **[coolify-server-update](./skills/wip/coolify-server-update/README.md)**: guides Ubuntu, Docker, and Coolify maintenance using project-owned server configuration.
 
+## Plugins
+
+Claude Code plugins in `plugins/`, served by the marketplace `meludi-skills` (`.claude-plugin/marketplace.json`). Install with `/plugin marketplace add meludi/skills`, then `/plugin install <plugin>@meludi-skills`; `npx skills add` does not pick them up.
+
+- **[almaiso](./plugins/almaiso/README.md)**: guided content workflows for one client's CMS over its MCP server.
+
+Plugins are the one place where client-specific content is allowed, and nothing sensitive goes in; see the content rule in each plugin's README.
+
 ## Install into a project
 
 ```bash
