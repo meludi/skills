@@ -7,6 +7,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 ### Added
 - Claude Code marketplace `meludi-skills` (`.claude-plugin/marketplace.json`) with the client plugin `almaiso` in `plugins/almaiso/` (own version and changelog). Plugin skills set `metadata.internal: true` so `npx skills add` does not pick them up.
 - Repository convention: `plugins/` is the documented exception to project-agnostic content; plugins may be client-specific but must not contain sensitive content.
+- `almaiso` plugin 0.2.0: writing workflows over `patchDocument` (SEO fields, translations, FAQ, accommodation data) and the content check over `checkContent`.
 
 ### Changed
 - `which-model`: document `--heavy`/`--light`/`--batch` tier flags and `--provider` values as tables in the README instead of inline prose.
