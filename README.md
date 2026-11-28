@@ -62,3 +62,7 @@ mkdir -p skills/<bucket>/<name> && npx skills init <name>
 ```
 
 New skills start in `wip/`. Add a one-line entry to this file's `## Buckets` list, and write the skill's own `README.md` inside its folder.
+
+## License
+
+MIT, see [LICENSE](./LICENSE). The skills under `.agents/skills/` come from `mattpocock/skills` and keep their own MIT license, see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
