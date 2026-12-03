@@ -1,6 +1,6 @@
 ---
 name: cms
-description: Guide Almaíso CMS content work over the almaiso MCP server - run a content check, find where a text appears, fix SEO fields, translate texts of existing modules, maintain FAQ entries, or maintain accommodation data (price, facts, amenities). Use when the user asks to check, search, or change content of the Almaíso website or CMS.
+description: Guide Almaíso CMS content work over the almaiso MCP server - run a content check, find where a text appears, fix SEO fields, translate texts of existing modules, maintain FAQ entries, maintain accommodation data, create entries, insert page blocks, assign media, or edit footer content entries. Use when the user asks to check, search, or change content of the Almaíso website or CMS.
 metadata:
   internal: true
 ---
@@ -36,16 +36,15 @@ to save their key once more in the CMS. Do not work around it.
 | Translate texts of existing modules (pages, apartments) | yes | [references/write-workflows.md](references/write-workflows.md), "Translate" |
 | Maintain FAQ entries, including adding and removing entries (pages, apartments) | yes | [references/write-workflows.md](references/write-workflows.md), "FAQ" |
 | Maintain accommodation data: price, facts, amenities, and their translations (casas) | yes | [references/write-workflows.md](references/write-workflows.md), "Accommodation data" |
+| Create a page, apartment, casa or footer content entry | yes | [Create an entry](references/write-workflows.md#create-an-entry) |
+| Insert a block on an existing page | yes | [Insert a page block](references/write-workflows.md#insert-a-page-block) |
+| Edit block fields, list entries, media assignments and footer content entries | yes | [Edit existing content](references/write-workflows.md#edit-existing-content) |
 
-Every writing workflow follows "Writing" below. Not available over this connection: adding,
-removing or moving modules, building pages, the main menu, header and footer, footer
-contents, lists, media and alt texts, duplicating pages, new accommodations. When asked, say
-so and point the user to the CMS admin.
-
-Never call `update*` or `create*` tools: they are not part of these workflows and can lose
-translations. Write only with `patchDocument`.
+Use the CMS admin for moving or removing layout blocks, changing global navigation or footer settings, managing media files and deleting whole documents. If the required tool or operation is missing, explain which capability needs enabling. Never use a stock update tool or recreate a document as a workaround.
 
 ## Writing
+
+For a new document follow “Create an entry”. For changes to an existing document:
 
 1. **Know the collection.** Before the first write in a collection in this session, call
    `describeCollection` for it; for a field inside a module, also call it with that `module`.
@@ -113,5 +112,4 @@ Read-only. Search for a phrase the user names and report where it appears.
 3. Match the phrase case-insensitively in any text value of the result.
 4. Report per hit: document title, language, a short excerpt around the hit, admin link.
 5. Change nothing during the search. If the user wants to change hits, change them one
-   document at a time with the fitting writing workflow; header, footer and footer contents
-   only in the admin.
+   document at a time with the fitting writing workflow; global header and footer changes belong in the admin.

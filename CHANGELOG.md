@@ -5,6 +5,7 @@ All notable changes to this repo are documented here. Format follows [Keep a Cha
 ## [Unreleased]
 
 ### Added
+- `almaiso` plugin 0.3.0: Support creating content entries, inserting page blocks, assigning existing media and editing footer content entries.
 - Claude Code marketplace `meludi-skills` (`.claude-plugin/marketplace.json`) with the client plugin `almaiso` in `plugins/almaiso/` (own version and changelog). Plugin skills set `metadata.internal: true` so `npx skills add` does not pick them up.
 - Repository convention: `plugins/` is the documented exception to project-agnostic content; plugins may be client-specific but must not contain sensitive content.
 - `almaiso` plugin 0.2.0: writing workflows over `patchDocument` (SEO fields, translations, FAQ, accommodation data) and the content check over `checkContent`.

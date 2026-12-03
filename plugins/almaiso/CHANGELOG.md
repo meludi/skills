@@ -2,6 +2,11 @@
 
 All notable changes to the `almaiso` plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows [SemVer](https://semver.org/). Independent of the repo-level version in the root `CHANGELOG.md`.
 
+## [0.3.0] - 2026-12-03
+
+### Added
+- Support creating content entries, inserting page blocks, assigning existing media and editing footer content entries.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added
