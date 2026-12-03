@@ -59,3 +59,17 @@ to 5).
    rows only where `describeCollection` allows it, with `addRow` values for `en`, `de` and
    `es` as for FAQ.
 4. If several casas change, preview, confirm and write each casa on its own.
+
+## Create an entry
+
+Use the collection's advertised create tool only for an explicitly requested new page, apartment, casa or footer content entry. Check for an existing match first. Read the create tool's input schema and use `describeCollection` for field and module choices. Collect the required initial content, including the initial layout where required. Use the locale and value shapes accepted by the create tool. Preview the title, language, initial blocks, content and media, then require explicit confirmation for this single create call. Respect access denials.
+
+Read back the returned ID and verify what was stored. For additional translations or later changes, use the existing-document workflow with a fresh timestamp and confirmation. If the response is ambiguous, look for the entry before considering another create. Apply the session's deploy note and closing summary to created entries too.
+
+## Insert a page block
+
+On an existing page, read the current layout IDs. Confirm the position, either at the end or after a specific block. Look up the block type and fields with `describeCollection`. Build the `addBlock` operation with `blockType`, nested `values`, and optional `after: {id}`. Omit `path`, generated IDs and fields left to defaults. Include translations for en, de and es for supplied translated text, nested lists as arrays, and existing media IDs for the requested views. Resolve missing content or ambiguous media with the user before previewing. Show the position, content in each language, and shared layout impact. Submit through the existing-document workflow. An editor may edit permitted fields within a block. Inserting a block requires manager access.
+
+## Edit existing content
+
+Use `set` for individual fields in blocks and footer content entries. For lists, follow the FAQ row workflow where the collection description enables the corresponding row operation. Identify rows by their stored IDs and preview removals in all languages. For a media assignment, look up the existing file with the media find tool, confirm the intended file and viewport, and use its ID. Include changes to dependent settings in the same preview. Refer file uploads and alt-text edits to the CMS.
