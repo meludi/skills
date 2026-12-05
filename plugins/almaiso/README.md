@@ -3,7 +3,7 @@
 Claude Code plugin for content work in the Almaíso CMS. It connects Claude Code to the CMS
 MCP server at `https://payload.almaiso.es/api/mcp` and adds the skill `/almaiso:cms`, which
 guides the workflows: content check and find a text (read-only), and fixing SEO fields,
-translating texts of existing modules, maintaining FAQ entries and accommodation data. It also guides content creation, page block insertion, media assignment and footer content edits. Each write requires a preview and confirmation.
+translating texts of existing modules, maintaining FAQ entries and accommodation data. It also guides content creation, layout block insertion on pages and apartments, media assignment, footer content edits and alt texts of media files. Each write requires a preview and confirmation.
 
 The skill names no modules or field paths: they come from the server's
 `describeCollection`, and the server decides what each key may do.

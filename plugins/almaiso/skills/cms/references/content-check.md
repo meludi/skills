@@ -22,16 +22,18 @@ If it returns `ok: false`, tell the user the check could not run and why, in pla
 ## Result
 
 1. Summary first: one line per check with counts per language, the totals of errors and
-   notices, and the number of images without alt text (alt texts are added in the CMS under
-   Media). No document details yet.
+   notices, and the number of media files without alt text, per language. No document
+   details yet.
 2. Offer details. On request, list per document: document title, field, language, problem,
    level, admin link from the finding. Group by document. Name fields in plain words, not as
    paths.
 3. Say that header, footer and footer contents findings can only be fixed in the CMS admin.
 4. Offer to fix what this plugin can fix: missing or weak SEO fields (workflow "Fix SEO
    fields"), missing translations in pages and apartments (workflow "Translate") and in
-   casas (workflow "Accommodation data"). Same text in two languages can be correct (brand
-   names); ask before treating a copy-suspicion notice as a fault. Start a fix only after the user picks
-   it, then follow "Writing" in SKILL.md, starting from the finding's path and locale.
+   casas (workflow "Accommodation data"), and missing alt texts (check `missing-alt-text`,
+   listed after all documents; workflow "Alt texts"). Same text in two languages can be
+   correct (brand names); ask before treating a copy-suspicion notice as a fault. Start a fix
+   only after the user picks it, then follow "Writing" in SKILL.md, starting from the
+   finding's path and locale; alt texts follow their own workflow.
 
 No file export.

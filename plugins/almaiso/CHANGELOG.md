@@ -2,6 +2,16 @@
 
 All notable changes to the `almaiso` plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows [SemVer](https://semver.org/). Independent of the repo-level version in the root `CHANGELOG.md`.
 
+## [0.4.0] - 2026-12-05
+
+### Added
+- Insert layout blocks on apartments too, such as an FAQ module; the workflow is now "Insert a layout block".
+- Workflow "Alt texts": set the alt text of an image or video per language with the server tool `setAltText`, starting from the content check or a named file, with preview and confirmation, and a note that alt texts have no versions.
+
+### Changed
+- The content check reports missing alt texts per language and lists each media file as a finding after all documents, and offers to fix them.
+- Media files are still uploaded, replaced and deleted in the CMS; only their alt texts can be changed here.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added
