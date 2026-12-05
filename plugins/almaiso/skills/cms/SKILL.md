@@ -1,6 +1,6 @@
 ---
 name: cms
-description: Guide Almaíso CMS content work over the almaiso MCP server - run a content check, find where a text appears, fix SEO fields, translate texts of existing modules, maintain FAQ entries, maintain accommodation data, create entries, insert page blocks, assign media, or edit footer content entries. Use when the user asks to check, search, or change content of the Almaíso website or CMS.
+description: Guide Almaíso CMS content work over the almaiso MCP server - run a content check, find where a text appears, fix SEO fields, translate texts of existing modules, maintain FAQ entries, maintain accommodation data, create entries, insert layout blocks on pages and apartments, assign media, edit footer content entries, or maintain alt texts of media files. Use when the user asks to check, search, or change content of the Almaíso website or CMS.
 metadata:
   internal: true
 ---
@@ -16,14 +16,14 @@ replies unless the user asks for them.
 ## Connection
 
 Use the tools of the MCP server `almaiso` from this plugin (`checkContent`,
-`describeCollection`, `patchDocument`, `findPages`, `findApartments`, `findCasas`,
-`findFooterContents`, `findHeader`, `findFooter`, ...). If tools with these names are
+`describeCollection`, `patchDocument`, `setAltText`, `findPages`, `findApartments`,
+`findCasas`, `findFooterContents`, `findMedia`, `findHeader`, `findFooter`, ...). If tools with these names are
 available from more than one server, ask the user which connection to use and stay with it
 for the session. Never switch connections on your own.
 
 If no such tools are available, tell the user the CMS connection is missing and point them
 to `/plugin` (plugin `almaiso` enabled, key entered) and `/mcp` (server connected). If only
-`checkContent`, `describeCollection` or `patchDocument` is missing, say that an admin may need
+`checkContent`, `describeCollection`, `patchDocument` or `setAltText` is missing, say that an admin may need
 to save their key once more in the CMS. Do not work around it.
 
 ## Workflows
@@ -37,10 +37,11 @@ to save their key once more in the CMS. Do not work around it.
 | Maintain FAQ entries, including adding and removing entries (pages, apartments) | yes | [references/write-workflows.md](references/write-workflows.md), "FAQ" |
 | Maintain accommodation data: price, facts, amenities, and their translations (casas) | yes | [references/write-workflows.md](references/write-workflows.md), "Accommodation data" |
 | Create a page, apartment, casa or footer content entry | yes | [Create an entry](references/write-workflows.md#create-an-entry) |
-| Insert a block on an existing page | yes | [Insert a page block](references/write-workflows.md#insert-a-page-block) |
+| Insert a block on an existing page or apartment | yes | [Insert a layout block](references/write-workflows.md#insert-a-layout-block) |
 | Edit block fields, list entries, media assignments and footer content entries | yes | [Edit existing content](references/write-workflows.md#edit-existing-content) |
+| Maintain alt texts of media files (images, videos) | yes | [Alt texts](references/write-workflows.md#alt-texts) |
 
-Use the CMS admin for moving or removing layout blocks, changing global navigation or footer settings, managing media files and deleting whole documents. If the required tool or operation is missing, explain which capability needs enabling. Never use a stock update tool or recreate a document as a workaround.
+Use the CMS admin for moving or removing layout blocks, changing global navigation or footer settings, uploading, replacing or deleting media files and deleting whole documents. If the required tool or operation is missing, explain which capability needs enabling. Never use a stock update tool or recreate a document as a workaround.
 
 ## Writing
 
@@ -81,11 +82,16 @@ route, or apply part of the change.
 | `discarded` | The document was saved, but some changes were not stored because their key may not make them; name those changes. Count the document as changed and keep the `updatedAt` of the result. |
 | `not-found`, `invalid-path`, `invalid-row`, `unauthenticated` | The change could not be applied; say what the message means in plain words. Do not guess another path. |
 
+`setAltText` refuses the same way, with `conflict`, `locked`, `forbidden`, `not-found` and
+`unauthenticated`; nothing is saved then.
+
 ### Session rules
 
 - **Deploy note.** At the first save of a session (success or `discarded`), say once, in German exactly:
   "Gespeichert im CMS, auf der Website erst nach Deploy; frühere Stände unter Versionen."
-  In another language, translate this sentence faithfully.
+  At the first alt text save of a session, say once, in German exactly:
+  "Alt-Texte haben keine Versionen; der vorherige Text ist nicht mehr abrufbar."
+  In another language, translate these sentences faithfully.
 - **Closing summary.** When the user is done, list every changed document with its admin
   link.
 - **No deploy.** You never deploy and never offer to. Deploying is the "Deploy" button in
